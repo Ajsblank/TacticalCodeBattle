@@ -9,6 +9,8 @@
 https://github.com/Ajsblank/capstone6team
 
 아주대학교 캡스톤디자인 과목으로 진행된 프로젝트를 관리하고 유지보수하기 위한 공식 리포지토리입니다.
+- 필수적이지 않은 기능들을 제거하였습니다.
+- 클라우드를 AWS에서 OCI로 변경하였습니다.
 
 ---
 
@@ -44,13 +46,12 @@ ASAP은 참가자가 게임 규칙에 맞는 AI 코드를 제출하면, 서버�
 
 ### 대회 개최자
 - 게임 명세 작성 (Rich Text Editor), 채점 코드, 예시 AI 코드, 시각화 HTML 업로드
-- **일반 대회**: 즉시 개설 (Toss Payments 결제 후 생성)
+- **일반 대회**: 즉시 개설
 - **인증 대회**: 리뷰어 이메일 지정 → 검토 승인 후 게시
 - 대회 상태 관리 (PLANNED → RUNNING → END), 참가자 현황 조회
 
 ### 인증 / 계정
 - 이메일 인증 코드 방식 회원가입
-- 휴대폰 SMS 인증 (Solapi)
 - JWT 액세스 토큰 + 리프레시 토큰 (Redis 저장)
 
 ---
@@ -64,7 +65,6 @@ ASAP은 참가자가 게임 규칙에 맞는 AI 코드를 제출하면, 서버�
 | 코드 에디터 | Monaco Editor (`@monaco-editor/react`) |
 | Rich Text | Tiptap |
 | HTTP | Axios |
-| 결제 | Toss Payments SDK |
 | 실시간 | SSE (Server-Sent Events) |
 | 빌드 | Create React App |
 
@@ -75,7 +75,6 @@ ASAP은 참가자가 게임 규칙에 맞는 AI 코드를 제출하면, 서버�
 | ORM | Spring Data JPA, Hibernate |
 | 인증 | Spring Security, JWT (`jjwt 0.12`) |
 | 이메일 | Spring Mail (Gmail SMTP) |
-| SMS | Solapi SDK |
 | 스토리지 | AWS S3 (제출 코드, 채점 코드 저장) |
 | 실시간 | SSE (SseEmitter) |
 | 캐싱/큐 | Redis (채점 큐, 인증 코드, 리프레시 토큰) |
@@ -93,12 +92,12 @@ ASAP은 참가자가 게임 규칙에 맞는 AI 코드를 제출하면, 서버�
 ### 인프라
 | 분류 | 기술 |
 |------|------|
-| 클라우드 | AWS (EC2, S3, ECR, SSM, Auto Scaling Group, RDS) |
-| 프론트 배포 | S3 Static Hosting + CloudFront |
+| 클라우드 | OCI (Compute, Object Storage), AWS (ECR, Auto Scaling)|
+| 프론트 배포 | CloudFlare |
 | 백엔드 배포 | EC2 — Nginx blue-green, `deploy.sh`를 SSM으로 원격 실행 |
 | 채점 서버 배포 | ECR Docker 이미지 → EC2 ASG (`asap-judge-server`) |
-| DB | PostgreSQL 16 (AWS RDS) |
-| 리버스 프록시 | Nginx (EC2 내 blue-green 트래픽 전환) |
+| DB | PostgreSQL 16 |
+| 리버스 프록시 | Nginx (blue-green 트래픽 전환) |
 | CI/CD | GitHub Actions |
 
 ---
@@ -109,7 +108,7 @@ ASAP은 참가자가 게임 규칙에 맞는 AI 코드를 제출하면, 서버�
 root/
 ├── front/                          # React 프론트엔드
 │   ├── src/
-│   │   ├── api/                    # Axios API 함수 (auth, contest, code, payment, SSE)
+│   │   ├── api/                    # Axios API 함수 (auth, contest, code, SSE)
 │   │   ├── components/             # 재사용 UI 컴포넌트
 │   │   ├── pages/                  # 페이지 컴포넌트 (라우팅은 App.tsx 내 switch)
 │   │   ├── context/AppContext.tsx  # 전역 상태 (유저, 현재 페이지)
@@ -122,7 +121,7 @@ root/
 ├── server/                         # Spring Boot 백엔드
 │   └── src/main/java/com/asap/server/
 │       ├── controller/             # REST API 엔드포인트
-│       ├── service/                # 비즈니스 로직 (대회 실행, 스위스 리그, 결제 등)
+│       ├── service/                # 비즈니스 로직 (대회 실행, 스위스 리그 등)
 │       ├── domain/                 # JPA 엔티티
 │       ├── repository/             # Spring Data JPA 리포지토리
 │       ├── config/                 # Security, JWT, Redis, S3, CORS 설정
@@ -202,8 +201,6 @@ root/
 | `tournament` | 스위스 토너먼트 대진표 |
 | `tutorial-contest` | 튜토리얼 대회 개설 |
 | `profile` | 프로필 페이지 |
-| `guestRegister` | 소프트콘 간편 회원가입 |
-| `auto-login` | 소프트콘 자동 로그인 |
 
 ---
 
@@ -233,19 +230,13 @@ cd server
 export DB_URL=localhost
 export DB_USER=asap
 export DB_NAME=code_battle_db
-export DB_PASSWORD=ascrrqbwk
+export DB_PASSWORD=pass1234
 export JWT_TOKEN=<your-jwt-secret>
-export GMAIL_USERNAME=<your-gmail-username>
+export GMAIL_EMAIL=<your-gmail-username>
 export GMAIL_PASSWORD=<your-gmail-app-password>
 export CORS_ALLOWED_ORIGINS=http://localhost:3000
-export AWS_REGION=<your-aws-region>
-export AWS_BUCKET=<your-aws-bucket>
-export AWS_ACCESS_KEY_ID=<your-aws-accress-key-id>
-export AWS_SECRET_ACCESS_KEY=<your-aws-access-key>
 export REDIS_HOST=localhost
 export REDIS_PORT=6379
-export TOSS_CLIENT_KEY=<your-toss-client-key>
-export TOSS_SECRET_KEY=<your-toss-secret-key>
 
 ./gradlew bootRun
 ```
@@ -307,11 +298,10 @@ docker run -d \
 | Secret | 설명 |
 |--------|------|
 | `EC2_URL_TEST` | 백엔드 API 주소 |
-| `ARN_ROLE` | AWS OIDC 역할 ARN |
 | `DB_URL`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | DB 접속 정보 |
 | `JWT_TOKEN` | JWT 서명 시크릿 |
-| `GMAIL_PASSWORD` | Gmail 앱 비밀번호 |
-| `SOL_API_KEY`, `SOL_API_SECRET`, `SOL_SENDER_NUMBER` | Solapi SMS 설정 |
+| `GMAIL_EMAIL`, `GMAIL_PASSWORD` | Gmail 앱 비밀번호 |
+| `OCI_HOST`, `OCI_PORT`, `OCI_SSH_KEY`, `OCI_TENANCY_OCID`, `OCI_USER_OCID`| OCI 정보
 | `GRADING_AWS_ACCESS_KEY_ID`, `GRADING_AWS_SECRET_ACCESS_KEY` | 채점 서버 ECR 배포용 |
 | `ECR_REPOSITORY`, `ASG_NAME`, `REDIS_HOST` | 채점 서버 배포 설정 |
 
@@ -319,8 +309,10 @@ docker run -d \
 
 | Variable | 설명 |
 |----------|------|
-| `AWS_REGION` | AWS 리전 (예: `us-east-1`) |
-| `EC2_ID_INSTANCE_TEST` | 백엔드 EC2 인스턴스 ID |
+| `CORS_ALLOWED_ORIGINS` | CORS 요청을 허용할 프론트엔드 도메인 또는 URL |
+| `OCI_NAMESPACE` | OCI Object Storage 네임스페이스 |
+| `OCI_REGION` | OCI 리소스가 위치한 리전 |
+| `REACT_APP_API_BASE_URL` | 프론트엔드에서 API 요청을 보낼 백엔드 서버의 기본 URL |
 
 ---
 
@@ -364,8 +356,7 @@ users
      ├─ contest_swiss_session         (스위스 토너먼트 세션)
      │    └─ contest_swiss_round      (라운드)
      │         └─ contest_swiss_match (라운드별 매치)
-     ├─ contest_reviewer              (인증 대회 리뷰어)
-     └─ payment                       (결제 이력, Toss Payments)
+     └─ contest_reviewer              (인증 대회 리뷰어)
 ```
 
 DB 스키마 파일은 `db/schema.sql` 에 위치하며, 로컬 환경 실행은 `db/docker-compose.yml` 을 사용합니다.
