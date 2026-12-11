@@ -7,6 +7,10 @@ on:
   pull_request:
     paths:
       - 'server/**'
+  push:
+    paths:
+      - 'server/**'
+      - '.github/workflows/ci-server.yml'
 
 jobs:
   server:
