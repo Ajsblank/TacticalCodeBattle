@@ -9,7 +9,7 @@ on:
     paths:
       - 'server/**'
       - '.github/workflows/cd-server.yml'
-
+  workflow_dispatch:
 jobs:
   server:
     permissions: 

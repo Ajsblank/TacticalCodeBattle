@@ -35,6 +35,7 @@ import com.asap.server.domain.CodeBattleContest;
 import com.asap.server.domain.CodeBattleMatch;
 import com.asap.server.domain.ContestSwissMatch;
 import com.asap.server.domain.ContestSwissSession;
+import com.asap.server.domain.FullLeagueResult;
 import com.asap.server.dto.request.CreateCertifiedContestRequest;
 import com.asap.server.dto.request.CreateUncertifiedContestRequest;
 import com.asap.server.dto.request.UpdateContestCertifiedRequest;
@@ -54,11 +55,11 @@ import com.asap.server.repository.CodeBattleContestRepository;
 import com.asap.server.repository.CodeBattleMatchRepository;
 import com.asap.server.repository.ContestSwissMatchRepository;
 import com.asap.server.repository.ContestSwissSessionRepository;
+import com.asap.server.repository.FullLeagueResultRepository;
 import com.asap.server.repository.ProfileRepository;
 import com.asap.server.service.ContestRunService;
 import com.asap.server.service.ContestService;
 import com.asap.server.service.FullLeagueService;
-import com.asap.server.service.S3Service;
 import com.asap.server.service.SseService;
 import com.asap.server.service.SwissLeagueService;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -82,9 +83,9 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class ContestController {
 
+    private final FullLeagueResultRepository fullLeagueResultRepository;
     private final ContestService contestService;
     private final ContestRunService contestRunService;
-    private final S3Service s3Service;
     private final ObjectMapper objectMapper;
     private final CodeBattleContestRepository contestRepository;
     private final FullLeagueService fullLeagueService;
@@ -100,7 +101,6 @@ public class ContestController {
     public ResponseEntity<?> createContest(
             @Valid @RequestBody CreateUncertifiedContestRequest request) {
         log.info("비인증 대회 경로");
-
         try {
             ContestResponse response = contestService.createUncertifiedContest(request.getCreatorId(), request);
             return ResponseEntity.created(URI.create("/api/contests/" + response.getId()))
@@ -251,17 +251,11 @@ public class ContestController {
             if (contest.getStatus() != ContestStatus.END) {
                 log.info("end 상태가 아니지만 임시 조회 허용합니다.");
             }
-
-            String key = s3Service.buildFinalResultKey(contestId);
-            String json;
-            try {
-                json = s3Service.readFileAsString(key);
-            } catch (Exception e) {
-                // S3 파일 없음 = 종료는 됐지만 아직 집계 중
-                return ResponseEntity.accepted()
-                        .body(Map.of("message", "아직 집계 중이거나 데이터가 존재하지 않습니다."));
-            }
-            FinalResultResponse response = objectMapper.readValue(json, FinalResultResponse.class);
+            // 결과 조회
+            Map<String, Object> result = fullLeagueResultRepository.findByContestId(contestId)
+                    .map(FullLeagueResult::getResult)
+                    .orElseThrow(() -> new IllegalArgumentException("풀리그 결과가 없습니다. contestId=" + contestId));
+            FinalResultResponse response = objectMapper.convertValue(result, FinalResultResponse.class);
             Map<Long, String> nicknameTagMap = getNicknameTagMap(
                     response.getFinalStandings().stream().map(FinalResultResponse.StandingDto::getUserId).toList());
             response.getFinalStandings()
@@ -366,9 +360,8 @@ public class ContestController {
                 // 종료된 세션: DB에서 최종 결과를 가져와 단발성 SSE로 전달 후 즉시 close
                 SseEmitter emitter = new SseEmitter(0L);
                 try {
-                    String key = s3Service.buildSessionResultKey(contestId, sessionNumber);
+                    String json=null;
                     try {
-                        String json = s3Service.readFileAsString(key);
                         SwissResultResponse result = objectMapper.readValue(json, SwissResultResponse.class);
                         // DTO에 없는 필드를 Map으로 보완
                         Map<String, Object> response_ = new LinkedHashMap<>();
@@ -385,7 +378,7 @@ public class ContestController {
                         response_.put("rounds", result.getRounds());
                         emitter.send(SseEmitter.event().name("init").data(response_));
                     } catch (JsonProcessingException e) {
-                        log.error("[SSE][END] JSON 파싱 실패. key={}", key, e);
+                        log.error("[SSE][END] JSON 파싱 실패. key={}", e);
                         Map<String, Object> errResp = new LinkedHashMap<>();
                         errResp.put("status", "END");
                         errResp.put("total_rounds", 0);
@@ -395,7 +388,7 @@ public class ContestController {
                         emitter.send(SseEmitter.event().name("init").data(errResp));
                     } catch (Exception e) {
                         // S3 파일 없음 = 종료는 됐지만 아직 집계 중이거나 비정상 종료
-                        log.warn("[SSE][END] S3 파일 없음 또는 조회 실패. key={}", key, e);
+                        log.warn("[SSE][END] S3 파일 없음 또는 조회 실패. key={}", e);
                         Map<String, Object> emptyResp = new LinkedHashMap<>();
                         emptyResp.put("status", "END");
                         emptyResp.put("total_rounds", 0);
@@ -449,11 +442,9 @@ public class ContestController {
                 return ResponseEntity.badRequest()
                         .body(Map.of("message", "아직 종료되지 않은 대회입니다."));
             }
-
-            String key = s3Service.buildSessionResultKey(contestId, sessionNumber);
-            String json;
+                String json=null;
             try {
-                json = s3Service.readFileAsString(key);
+
             } catch (Exception e) {
                 // S3 파일 없음 = 종료는 됐지만 아직 집계 중이거나 비정상 종료
                 Map<String, Object> emptyResp = new LinkedHashMap<>();
@@ -473,7 +464,7 @@ public class ContestController {
 
                 return ResponseEntity.ok(response);
             } catch (JsonProcessingException e) {
-                log.error("[스위스리그] JSON 파싱 실패. key={}", key, e);
+                log.error("[스위스리그] JSON 파싱 실패. key={}", e);
                 return ResponseEntity.internalServerError()
                         .body(Map.of("message", "결과 데이터 파싱 중 오류가 발생했습니다."));
             }
@@ -497,11 +488,8 @@ public class ContestController {
                     .filter(s -> s.getStatus() == ContestStatus.END)
                     .max(Comparator.comparing(ContestSwissSession::getSessionNumber))
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "종료된 세션이 없습니다."));
-
-            String key = s3Service.buildSessionResultKey(contestId, session.getSessionNumber());
-            String json;
+            String json=null;
             try {
-                json = s3Service.readFileAsString(key);
             } catch (Exception e) {
                 // S3 파일 없음 = 종료는 됐지만 아직 집계 중
                 return ResponseEntity.accepted()
@@ -517,7 +505,7 @@ public class ContestController {
                         .forEach(s -> s.setNicknameTag(nicknameTagMap.getOrDefault(s.getUserId(), "")));
                 return ResponseEntity.ok(response);
             } catch (JsonProcessingException e) {
-                log.error("[스위스리그] JSON 파싱 실패. key={}", key, e);
+                log.error("[스위스리그] JSON 파싱 실패. key={}", e);
                 return ResponseEntity.internalServerError()
                         .body(Map.of("message", "결과 데이터 파싱 중 오류가 발생했습니다."));
             }
@@ -548,10 +536,8 @@ public class ContestController {
                         .body(Map.of("message", "아직 종료되지 않은 세션입니다."));
             }
 
-            String key = s3Service.buildSessionResultKey(contestId, sessionNumber);
-            String json;
+            String json=null;
             try {
-                json = s3Service.readFileAsString(key);
             } catch (Exception e) {
                 // S3 파일 없음 = 종료는 됐지만 아직 집계 중
                 return ResponseEntity.accepted()
@@ -567,7 +553,7 @@ public class ContestController {
                         .forEach(s -> s.setNicknameTag(nicknameTagMap.getOrDefault(s.getUserId(), "")));
                 return ResponseEntity.ok(response);
             } catch (JsonProcessingException e) {
-                log.error("[스위스리그] JSON 파싱 실패. key={}", key, e);
+                log.error("[스위스리그] JSON 파싱 실패. key={}", e);
                 return ResponseEntity.internalServerError()
                         .body(Map.of("message", "결과 데이터 파싱 중 오류가 발생했습니다."));
             }
@@ -588,10 +574,8 @@ public class ContestController {
             @PathVariable int sessionNumber,
             @PathVariable Long userId) {
         try {
-            String key = s3Service.buildSessionResultKey(contestId, sessionNumber);
-            String json;
+            String json=null;
             try {
-                json = s3Service.readFileAsString(key);
             } catch (Exception e) {
                 // S3 파일 없음 = 종료는 됐지만 아직 집계 중
                 return ResponseEntity.accepted()

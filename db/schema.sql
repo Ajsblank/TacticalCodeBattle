@@ -118,7 +118,7 @@ CREATE TABLE code_battle_submission (
     id BIGINT NOT NULL,
     user_id BIGINT,
     contest_id BIGINT,
-    code_url TEXT,
+    code TEXT,
     result VARCHAR(255),
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     language language NOT NULL
@@ -195,20 +195,6 @@ CREATE TABLE contest_swiss_match (
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL
 );
 
-CREATE TABLE payment (
-    id BIGINT NOT NULL,
-    payment_key VARCHAR(255) NOT NULL,
-    order_id VARCHAR(255) NOT NULL,
-    amount BIGINT NOT NULL,
-    status VARCHAR(255) NOT NULL,
-    method VARCHAR(255),
-    contest_id BIGINT,
-    user_id BIGINT,
-    paid_at TIMESTAMP,
-    created_at TIMESTAMP NOT NULL,
-    updated_at TIMESTAMP NOT NULL
-);
-
 -- ========================
 -- SEQUENCES
 -- ========================
@@ -261,10 +247,6 @@ CREATE SEQUENCE contest_swiss_match_id_seq START
 WITH
     1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1;
 
-CREATE SEQUENCE payment_id_seq START
-WITH
-    1 INCREMENT BY 1 NO MINVALUE NO MAXVALUE CACHE 1;
-
 ALTER SEQUENCE users_id_seq OWNED BY users.id;
 
 ALTER SEQUENCE code_battle_contest_id_seq OWNED BY code_battle_contest.id;
@@ -288,8 +270,6 @@ ALTER SEQUENCE contest_swiss_session_id_seq OWNED BY contest_swiss_session.id;
 ALTER SEQUENCE contest_swiss_round_id_seq OWNED BY contest_swiss_round.id;
 
 ALTER SEQUENCE contest_swiss_match_id_seq OWNED BY contest_swiss_match.id;
-
-ALTER SEQUENCE payment_id_seq OWNED BY payment.id;
 
 -- ========================
 -- SET DEFAULT (nextval)
@@ -365,10 +345,6 @@ SET DEFAULT nextval(
     'contest_swiss_match_id_seq'::regclass
 );
 
-ALTER TABLE ONLY payment
-ALTER COLUMN id
-SET DEFAULT nextval('payment_id_seq'::regclass);
-
 -- ========================
 -- PRIMARY KEYS & UNIQUE
 -- ========================
@@ -423,15 +399,6 @@ ADD CONSTRAINT contest_swiss_round_pkey PRIMARY KEY (id);
 
 ALTER TABLE ONLY contest_swiss_match
 ADD CONSTRAINT contest_swiss_match_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY payment
-ADD CONSTRAINT payment_pkey PRIMARY KEY (id);
-
-ALTER TABLE ONLY payment
-ADD CONSTRAINT payment_order_id_key UNIQUE (order_id);
-
-ALTER TABLE ONLY payment
-ADD CONSTRAINT payment_payment_key_key UNIQUE (payment_key);
 
 -- ========================
 -- INDEXES
@@ -499,9 +466,3 @@ ADD CONSTRAINT fk_swiss_round_session FOREIGN KEY (session_id) REFERENCES contes
 
 ALTER TABLE ONLY contest_swiss_match
 ADD CONSTRAINT fk_swiss_match_round FOREIGN KEY (round_id) REFERENCES contest_swiss_round (id) ON DELETE CASCADE;
-
-ALTER TABLE ONLY payment
-ADD CONSTRAINT fk_payment_contest FOREIGN KEY (contest_id) REFERENCES code_battle_contest (id) ON DELETE SET NULL;
-
-ALTER TABLE ONLY payment
-ADD CONSTRAINT fk_payment_user FOREIGN KEY (user_id) REFERENCES users (id);

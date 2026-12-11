@@ -3,6 +3,7 @@ package com.asap.server.service;
 import java.security.SecureRandom;
 import java.time.Duration;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
@@ -19,8 +20,9 @@ public class MailService {
 
   private final JavaMailSender javaMailSender;
   private final StringRedisTemplate redisTemplate;
-  private static final String senderEmail = "ajs8780@ajou.ac.kr";
-  private static final SecureRandom random = new SecureRandom();
+  @Value("${spring.mail.username}")
+  private String senderEmail;
+  private SecureRandom random = new SecureRandom();
 
   private static final Duration CODE_TTL = Duration.ofMinutes(2);
   private static final Duration VERIFIED_TTL = Duration.ofMinutes(10);
