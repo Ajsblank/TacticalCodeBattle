@@ -117,7 +117,7 @@ public class SwissLeagueService {
               log.warn("[스위스리그] submission ID {}의 language가 null, 스킵", s.getId());
               return false;
             }
-            if (s.getCodeUrl() == null) {
+            if (s.getCode() == null) {
               log.warn("[스위스리그] submission ID {}의 codeUrl가 null, 스킵", s.getId());
               return false;
             }
@@ -251,8 +251,8 @@ public class SwissLeagueService {
             contest,
             p1.getSubmission(),
             p2.getSubmission(),
-            p1.getSubmission().getCodeUrl(),
-            p2.getSubmission().getCodeUrl(),
+            p1.getSubmission().getCode(),
+            p2.getSubmission().getCode(),
             0);
         redisTemplate.opsForList().leftPush(swissRound + round.getId() + matchKey, String.valueOf(savedMatch.getId()));
         matchCount++;
@@ -402,7 +402,7 @@ public class SwissLeagueService {
             .findByContestIdAndSubmissionIsNotNull(contestId)
             .stream()
             .filter(p -> p.getSubmission().getLanguage() != null
-                && p.getSubmission().getCodeUrl() != null)
+                && p.getSubmission().getCode() != null)
             .collect(Collectors.toList());
 
         log.info("[스위스리그] sessionId={} 다음 라운드 {} 시작", session.getId(), nextRound);

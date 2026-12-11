@@ -54,7 +54,7 @@ group = 'com.asap'
 version = '0.0.1-SNAPSHOT'
 java {
 	toolchain {  
-		languageVersion = JavaLanguageVersion.of(21)
+		languageVersion = JavaLanguageVersion.of(25)
 	}
 }
 
@@ -111,15 +111,6 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-mail'
 	//solapi
 	implementation 'com.solapi:sdk:1.0.3'
-
-	//S3 설정
-	implementation 'org.springframework.boot:spring-boot-starter-web'
-  implementation 'software.amazon.awssdk:s3:2.25.0'
-  implementation 'software.amazon.awssdk:s3-transfer-manager:2.25.0'
-	implementation 'software.amazon.awssdk:sts:2.25.0'
-  compileOnly 'org.projectlombok:lombok'
-  annotationProcessor 'org.projectlombok:lombok'
-	implementation 'software.amazon.awssdk:s3'
 }
 // plain.jar 배포 중지
 jar {

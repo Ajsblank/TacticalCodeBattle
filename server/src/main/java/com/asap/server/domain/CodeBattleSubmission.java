@@ -46,8 +46,8 @@ public class CodeBattleSubmission {
   @Column(columnDefinition = "language", nullable = false)
   private Language language;
 
-  @Column(name = "code_url", columnDefinition = "TEXT")
-  private String codeUrl;
+  @Column(name = "code", columnDefinition = "TEXT")
+  private String code;
 
   @Column
   private String result;
@@ -60,12 +60,8 @@ public class CodeBattleSubmission {
     this.user = user;
     this.contest = contest;
     this.language = Objects.requireNonNull(language, "language는 null일 수 없습니다.");
-    this.codeUrl = sourceCode;
+    this.code = sourceCode;
     this.result = result;
-  }
-
-  public void changeCodeUrl(String codeUrl) {
-    this.codeUrl = codeUrl;
   }
 
   @PrePersist

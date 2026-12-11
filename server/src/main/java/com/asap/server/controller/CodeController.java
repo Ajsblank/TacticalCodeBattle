@@ -70,9 +70,12 @@ public class CodeController {
             Users user = userRepository.findById(userId)
                     .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 유저입니다."));
 
+            CodeBattleParticipant participant = participantRepository
+                    .findByUserIdAndContestId(userId, contestId)
+                    .orElseThrow(() -> new IllegalArgumentException("참가 이력이 없는 유저입니다."));
+
             List<CodeBattleExampleAI> aiList = exampleAIRepository
                     .findByContestIdOrderByExampleOrderAsc(contest.getId());
-
             if (aiList.isEmpty()) {
                 throw new IllegalArgumentException("대회에 등록된 예시 AI가 없어 채점을 시작할 수 없습니다.");
             }
@@ -85,16 +88,8 @@ public class CodeController {
                     "PENDING");
             submissionRepository.save(submission);
 
-            // 참가자 테이블을 조회한다
-            CodeBattleParticipant participant = participantRepository
-                    .findByUserIdAndContestId(userId, contestId)
-                    .orElse(null);
-            // 참가 신청 이력이 없으면 최종 제출을 기록할 수 없다.
-            if (participant == null) {
-                log.info("참가 이력이 없어 최종 제출을 건너뜁니다.");
-            }
             // AUTO 모드면 최신 제출로 갱신, MANUAL 모드는 사용자 선택 유지
-            else if (!participant.isManual()) {
+            if (!participant.isManual()) {
                 log.info("최신 제출 코드를 저장");
                 participant.setSubmission(submission);
                 participantRepository.save(participant);
@@ -156,11 +151,10 @@ public class CodeController {
             CodeBattleSubmission submission = submissionRepository.findById(submissionId)
                     .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 제출입니다."));
 
-            if (!submission.getUser().getId().equals(userId)) {
+            if (!submission.getUser().getId().equals(userId)) 
                 return ResponseEntity.status(HttpStatus.FORBIDDEN).body("본인의 제출만 조회할 수 있습니다.");
-            }
 
-            String code = submission.getCodeUrl();
+            String code = submission.getCode();
             return ResponseEntity.ok(SubmissionCodeResponse.of(submission, code));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.badRequest().body(e.getMessage());
@@ -254,12 +248,11 @@ public class CodeController {
         }
         CodeBattleParticipant participant = participantRepository
                 .findByUserIdAndContestId(userId, contestId)
-                .orElse(null);
+                .orElseThrow(() -> new IllegalArgumentException("참가 이력이 없는 유저입니다."));
 
-        if (participant == null || participant.getSubmission() == null) {
+        if (participant.getSubmission() == null)
             return ResponseEntity.ok(null);
-        }
-
+            
         return ResponseEntity.ok(participant.getSubmission().getId());
     }
 }

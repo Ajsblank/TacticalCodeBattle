@@ -5,8 +5,8 @@ services:
     restart: no
     environment:
       POSTGRES_USER: asap
-      POSTGRES_PASSWORD: qhanf123
-      POSTGRES_DB: asap-db
+      POSTGRES_PASSWORD: pass1234
+      POSTGRES_DB: code_battle_db
     ports:
       - "5432:5432"
     volumes:

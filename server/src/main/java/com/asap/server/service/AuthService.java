@@ -176,8 +176,6 @@ public class AuthService {
         log.info("회원가입 인증번호 발송 완료 - 이메일: {}, 닉네임: {}", email, nickname);
     }
 
-  
-
     @Transactional
     public LoginResponse autoLogin(String token) {
         Long userId = tokenService.validateAndConsumeInviteToken(token);

@@ -65,8 +65,8 @@ public class FullLeagueService {
                             log.warn("[풀리그] submission ID {}의 language가 null, 스킵", s.getId());
                             return false;
                         }
-                        if (s.getCodeUrl() == null) {
-                            log.warn("[풀리그] submission ID {}의 codeUrl가 null, 스킵", s.getId());
+                        if (s.getCode() == null) {
+                            log.warn("[풀리그] submission ID {}의 code가 null, 스킵", s.getId());
                             return false;
                         }
                         return true;
@@ -79,7 +79,7 @@ public class FullLeagueService {
 
             Map<Long, String> codeCache = new HashMap<>();
             for (CodeBattleSubmission s : submissions) {
-                codeCache.put(s.getId(), s.getCodeUrl());
+                codeCache.put(s.getId(), s.getCode());
             }
             log.info("[풀리그] 대회 ID={}을 위한 제출 코드를 불러옴", contestId);
             log.info("[풀리그] 풀리그 대회 ID: {}, {}개의 제출 코드로 매칭을 생성합니다.", contestId, submissions.size());
@@ -287,7 +287,7 @@ public class FullLeagueService {
     public void processNormalFullResult(String rawData) throws JsonProcessingException {
         CodeBattleMatchResult result = objectMapper.readValue(rawData, CodeBattleMatchResult.class);
         CodeBattleMatch match = matchRepository.findById(result.getMatchId())
-                .orElseThrow(() -> new RuntimeException("Match not found (ID: " + result.getMatchId() + ")"));
+                .orElseThrow(() -> new RuntimeException("매치를 찾을 수 없습니다. 매치 ID: " + result.getMatchId()) );
 
         int comp = result.getWinner();
         if (comp == 1) {
@@ -303,7 +303,7 @@ public class FullLeagueService {
 
         match.setLog(result.getLog());
         matchRepository.save(match);
-
+        
         sseService.sendToUser(match.getUser1().getId(), result);
         sseService.sendToUser(match.getUser2().getId(), result);
 
@@ -318,7 +318,6 @@ public class FullLeagueService {
         }
         Long total = Long.parseLong(totalStr);
         log.info("[풀리그] contestId={} {}/{}", contestId, done, total);
-
         if (done.equals(total)) {
             log.info("[풀리그] contestId={} 최종 집계 처리", contestId);
             aggregateAndSave(contestId);
