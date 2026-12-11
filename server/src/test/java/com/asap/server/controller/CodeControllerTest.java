@@ -26,6 +26,7 @@ import org.springframework.http.ResponseEntity;
 
 import com.asap.server.domain.CodeBattleContest;
 import com.asap.server.domain.CodeBattleExampleAI;
+import com.asap.server.domain.CodeBattleParticipant;
 import com.asap.server.domain.Users;
 import com.asap.server.dto.request.CodeSubmitRequest;
 import com.asap.server.dto.response.CodeSubmitResponse;
@@ -95,7 +96,10 @@ class CodeControllerTest {
         when(userRepository.findById(2L)).thenReturn(Optional.of(testUser));
         when(exampleAIRepository.findByContestIdOrderByExampleOrderAsc(any())).thenReturn(List.of(ai));
         when(userRepository.getReferenceById(1L)).thenReturn(aiUser);
-        when(participantRepository.findByUserIdAndContestId(anyLong(), any())).thenReturn(Optional.empty());
+        when(participantRepository.findByUserIdAndContestId(anyLong(), any()))
+        .thenReturn(Optional.of(
+                new CodeBattleParticipant(testUser, testContest, 0, null)
+        ));
 
         CodeSubmitRequest request = buildSubmitRequest(1L, 2L, Language.CPP, "int main(){return 0;}");
 
@@ -104,7 +108,7 @@ class CodeControllerTest {
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(response.getBody()).isNotNull();
         assertThat(response.getBody().isSuccess()).isTrue();
-        verify(submissionRepository, times(2)).save(any());
+        verify(submissionRepository).save(any());
         verify(matchRepository).save(any());
         verify(redisTemplate.opsForList()).leftPush(anyString(), anyString());
     }
@@ -143,6 +147,11 @@ class CodeControllerTest {
     void submitBattle_noExampleAi() {
         when(contestRepository.findById(1L)).thenReturn(Optional.of(testContest));
         when(userRepository.findById(2L)).thenReturn(Optional.of(testUser));
+        when(participantRepository.findByUserIdAndContestId(anyLong(), any()))
+            .thenReturn(Optional.of(
+                    new CodeBattleParticipant(testUser, testContest, 0, null)
+            ));
+    
         when(exampleAIRepository.findByContestIdOrderByExampleOrderAsc(any())).thenReturn(List.of());
 
         CodeSubmitRequest request = buildSubmitRequest(1L, 2L, Language.CPP, "int main(){return 0;}");

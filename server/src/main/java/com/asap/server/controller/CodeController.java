@@ -57,11 +57,11 @@ public class CodeController {
     private static final String CODE_BATTLE_TEST_QUEUE_KEY = "code_battle_test_queue";
 
     @PostMapping("/submit/codebattle")
-    @Operation(summary="코드 제출", description = "language는 eunm 타입입니다. (CPP,PYTHON,JAVA,C)")
+    @Operation(summary = "코드 제출", description = "language는 eunm 타입입니다. (CPP,PYTHON,JAVA,C)")
     public ResponseEntity<CodeSubmitResponse> submitBattle(@Valid @RequestBody CodeSubmitRequest request) {
         try {
 
-            Long userId=request.getUserId();
+            Long userId = request.getUserId();
             Long contestId = request.getContestId();
 
             CodeBattleContest contest = contestRepository.findById(contestId)
@@ -73,7 +73,6 @@ public class CodeController {
             CodeBattleParticipant participant = participantRepository
                     .findByUserIdAndContestId(userId, contestId)
                     .orElseThrow(() -> new IllegalArgumentException("참가 이력이 없는 유저입니다."));
-
             List<CodeBattleExampleAI> aiList = exampleAIRepository
                     .findByContestIdOrderByExampleOrderAsc(contest.getId());
             if (aiList.isEmpty()) {
@@ -151,7 +150,7 @@ public class CodeController {
             CodeBattleSubmission submission = submissionRepository.findById(submissionId)
                     .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 제출입니다."));
 
-            if (!submission.getUser().getId().equals(userId)) 
+            if (!submission.getUser().getId().equals(userId))
                 return ResponseEntity.status(HttpStatus.FORBIDDEN).body("본인의 제출만 조회할 수 있습니다.");
 
             String code = submission.getCode();
@@ -202,7 +201,7 @@ public class CodeController {
     }
 
     @PostMapping("/submit/codebattle/{contestId}/codeSelect")
-    @Operation(summary="제출 코드 선택",description = "MANUAL 모드로 전환하고 지정한 제출 코드를 최종 코드로 저장합니다.")
+    @Operation(summary = "제출 코드 선택", description = "MANUAL 모드로 전환하고 지정한 제출 코드를 최종 코드로 저장합니다.")
     public ResponseEntity<CodeSubmitResponse> manualSelectSubmission(
             @PathVariable Long contestId,
             @AuthenticationPrincipal Long userId,
@@ -252,7 +251,7 @@ public class CodeController {
 
         if (participant.getSubmission() == null)
             return ResponseEntity.ok(null);
-            
+
         return ResponseEntity.ok(participant.getSubmission().getId());
     }
 }
