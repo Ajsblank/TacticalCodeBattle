@@ -107,8 +107,11 @@ public class JwtTokenProvider {
     }
 
     public long getExpirationTime(String token) {
-        var claims = Jwts.parser().verifyWith(key).build()
-                .parseSignedClaims(token).getPayload();
-        return claims.getExpiration().getTime();
+        return Jwts.parser().verifyWith(key).build()
+                .parseSignedClaims(token).getPayload().getExpiration().getTime();
+    }
+    public long getIssuedAtTime(String token) {
+        return Jwts.parser().verifyWith(key).build()
+                .parseSignedClaims(token).getPayload().getIssuedAt().getTime();
     }
 }

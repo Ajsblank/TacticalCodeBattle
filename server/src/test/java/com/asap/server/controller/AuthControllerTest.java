@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -32,8 +33,10 @@ import com.asap.server.service.TokenService;
 @DisplayName("AuthController 단위 테스트")
 class AuthControllerTest {
 
-    @Mock private AuthService authService;
-    @Mock private TokenService tokenService;
+    @Mock
+    private AuthService authService;
+    @Mock
+    private TokenService tokenService;
 
     @InjectMocks
     private AuthController authController;
@@ -45,8 +48,13 @@ class AuthControllerTest {
 
         ResponseEntity<String> result = authController.signup(new SignupRequest());
 
+        System.out.println("HTTP Status: " + result.getStatusCode());
+        System.out.println("Response Body: " + result.getBody());
+
+        verify(authService, times(1))
+                .signup(any(SignupRequest.class));
         assertThat(result.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(result.getBody()).contains("회원가입이 완료되었습니다");
+        assertThat(result.getBody()).contains("회원가입 요청이 완료되었습니다. 이메일 인증을 진행해주세요.");
     }
 
     @Test

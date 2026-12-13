@@ -42,13 +42,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             }
 
             // 블랙리스트 확인
-            if (tokenService.isAccessTokenBlacklisted(token)) {
+            Long userId = jwtTokenProvider.getUserId(token);
+            if (tokenService.isAccessTokenBlacklisted(token) ||
+                tokenService.isIssuedBeforeRevocation(userId, token)) {
                 log.warn("블랙리스트된 토큰입니다.");
                 filterChain.doFilter(request, response);
                 return;
             }
-
-            Long userId = jwtTokenProvider.getUserId(token);
             String email = jwtTokenProvider.getEmail(token);
 
             // principal을 Long userId로 설정
@@ -63,6 +63,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
+    // 토큰 추출
     private String resolveToken(HttpServletRequest request) {
         String bearerToken = request.getHeader("Authorization");
         if (StringUtils.hasText(bearerToken) && bearerToken.startsWith("Bearer ")) {

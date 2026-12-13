@@ -34,7 +34,7 @@ public class AuthController {
     @PostMapping("/signup")
     public ResponseEntity<String> signup(@Valid @RequestBody SignupRequest request) {
         authService.signup(request);
-        return ResponseEntity.status(201).body("회원가입이 완료되었습니다. 인증번호를 확인해주세요.");
+        return ResponseEntity.status(201).body("회원가입 요청이 완료되었습니다. 이메일 인증을 진행해주세요.");
     }
 
     @PostMapping("/withdraw")

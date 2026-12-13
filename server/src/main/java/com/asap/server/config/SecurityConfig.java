@@ -76,31 +76,35 @@ public class SecurityConfig {
                             response.getWriter().write("{\"error\":\"접근 권한이 없습니다.\"}");
                         }))
                 .authorizeHttpRequests(auth -> auth
+                        // preflight 요청 허용
                         .requestMatchers(CorsUtils::isPreFlightRequest).permitAll()
+                        // 인증 없이 접근 가능한 엔드포인트 설정
                         .requestMatchers("/api/auth/login", "/api/auth/signup", "/api/auth/mail",
-                                "/api/auth/mail/send", "/api/auth/sms/send", "/api/auth/sms/verify",
-                                "/api/auth/refresh", "/api/auth/auto-login", "/api/auth/temp-signup")
+                                "/api/auth/mail/send", "/api/auth/refresh")
                         .permitAll()
-                        .requestMatchers("/", "/swagger-ui/**", "/v3/api-docs/**", "/swagger-ui.html").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/contests", "/api/contests/**").permitAll()
-                        .requestMatchers("/api/contests/*/resources/**").permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/contests", "/api/contests/create",
-                                "/api/contests/validate")
+                        // 인증 필요 엔드포인트 설정
+                        .requestMatchers("/api/auth/logout", "/api/auth/logout-all", "/api/auth/withdraw")
                         .authenticated()
+                        // Swagger 관련 엔드포인트 허용
+                        .requestMatchers("/", "/swagger-ui/**", "/v3/api-docs/**", "/swagger-ui.html").permitAll()
+                        // 대회 관련 엔드포인트 설정
+                        .requestMatchers(HttpMethod.GET,"/api/contest/{contestId}/{targetUserId}",
+                            "/api/contest/{contestId}/admin","/api/contests/{contestId}/{sessionNumber}/subscribe")
+                        .authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/contests/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/contests/**").authenticated()
                         .requestMatchers(HttpMethod.PATCH, "/api/contests/**", "/api/contests/*/resources/**")
                         .authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/contests/**", "/api/contests/*/resources/**")
                         .authenticated()
-                        .requestMatchers("/api/auth/logout", "/api/auth/logout-all", "/api/auth/withdraw")
-                        .authenticated()
-                        .requestMatchers(HttpMethod.GET, "/api/profile/me").authenticated()
-                        .requestMatchers(HttpMethod.PATCH, "/api/profile/me").authenticated()
-                        .requestMatchers(HttpMethod.POST, "/api/payment/**").authenticated()
-                        .requestMatchers(HttpMethod.GET, "/api/code/submission/**").authenticated()
-                        .requestMatchers("/api/admin/**").authenticated()
+                        // 프로필 관련 엔드포인트 설정
+                        .requestMatchers("/api/profile/me").authenticated()
+                        .requestMatchers("/api/profile/**").permitAll()
+                        // 코드 제출 관련 엔드포인트 설정
+                        .requestMatchers("/api/code/submit/**").authenticated()
+                        // 그 외 모든 요청은 인증 필요
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
-
         return http.build();
     }
 }

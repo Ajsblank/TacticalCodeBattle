@@ -28,6 +28,7 @@ public class TokenService {
   private static final String BLACKLIST_PREFIX = "auth:blacklist:";
   private static final String SESSION_INDEX_PREFIX = "auth:sessions:";
   private static final String INVITE_TOKEN_PREFIX = "auth:invite:";
+  private static final String REVOKED_AT_PREFIX = "auth:revoked_at:";
   private static final java.time.Duration INVITE_TOKEN_TTL = java.time.Duration.ofHours(24);
 
   /**
@@ -178,6 +179,13 @@ public class TokenService {
    * 사용자의 모든 세션 폐기 (logout-all)
    */
   public void revokeAllUserSessions(Long userId) {
+    // access token 폐기 시점 기록
+    long nowSeconds = System.currentTimeMillis() / 1000;
+    redisTemplate.opsForValue().set(
+        REVOKED_AT_PREFIX + userId,
+        String.valueOf(nowSeconds),
+        java.time.Duration.ofMillis(jwtTokenProvider.getAccessTokenValidityMs()));
+    // 모든 refresh token 제거
     String sessionIndexKey = SESSION_INDEX_PREFIX + userId;
     var sessionIds = redisTemplate.opsForSet().members(sessionIndexKey);
 
@@ -191,6 +199,14 @@ public class TokenService {
     redisTemplate.delete(sessionIndexKey);
     log.info("모든 세션 폐기 - userId: {}", userId);
   }
+  public boolean isIssuedBeforeRevocation(Long userId, String accessToken) {
+    Object revokedAt = redisTemplate.opsForValue().get(REVOKED_AT_PREFIX + userId);
+    if (revokedAt == null) {
+        return false;
+    }
+    long issuedAtSeconds = jwtTokenProvider.getIssuedAtTime(accessToken) / 1000;
+    return issuedAtSeconds <= Long.parseLong(revokedAt.toString());
+}
 
   /**
    * 특정 세션 폐기

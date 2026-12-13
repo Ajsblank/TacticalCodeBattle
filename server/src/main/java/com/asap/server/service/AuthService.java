@@ -83,6 +83,7 @@ public class AuthService {
 
         if (userRepository.existsByEmail(request.getEmail())) {
             pendingSignupStore.remove(request.getEmail());
+            log.info("이미 가입된 이메일입니다.");
             throw new IllegalArgumentException("이미 가입된 이메일입니다.");
         }
 
@@ -118,12 +119,12 @@ public class AuthService {
         List<Long> joinedContests = participantRepository.findContestIdsByUserId(user.getId());
         log.info("참가 대회 조회 - userId: {}, joinedContests: {}", user.getId(), joinedContests);
 
-        List<Long> hostedContests = contestReviewerRepository.findContestIdsByReviewerEmail(user.getEmail());
-        log.info("검증 대회 조회(reviewer_email 기준) - userId: {}, email: {}, hostedContests: {}", user.getId(),
-                user.getEmail(), hostedContests);
-        List<Long> createdContests = contestRepository.findContestIdsByCreatorId(user.getId());
+        List<Long> reviewContests = contestReviewerRepository.findContestIdsByReviewerEmail(user.getEmail());
+        log.info("검증 대회 조회(reviewer_email 기준) - userId: {}, email: {}, reviewContests: {}", user.getId(),
+                user.getEmail(), reviewContests);
+        List<Long> hostedContests = contestRepository.findContestIdsByCreatorId(user.getId());
         log.info("개최 대회 조회(reviewer_email 기준) - userId: {}, email: {}, hostedContests: {}", user.getId(),
-                user.getEmail(), createdContests);
+                user.getEmail(), hostedContests);
 
         LoginResponse response = LoginResponse.builder()
                 .userId(user.getId())
@@ -132,18 +133,16 @@ public class AuthService {
                 .sessionId(sessionId)
                 .joinedContests(joinedContests)
                 .hostedContests(hostedContests)
-                .createdContests(createdContests)
-
+                .reviewContests(reviewContests)
                 .build();
         log.info(
-                "로그인 응답 - userId: {}, accessToken: {}, refreshToken: {}, sessionId: {}, joinedContests: {}, hostedContests: {}, createdContests: {}",
-                response.getUserId(), response.getAccessToken(), response.getRefreshToken(),
-                response.getSessionId(), response.getJoinedContests(), response.getHostedContests(),
-                response.getCreatedContests());
+                "로그인 응답 - userId: {}, sessionId: {}, joinedContests: {}, hostedContests: {}, reviewContests: {}",
+                response.getUserId(), response.getSessionId(), response.getJoinedContests(), response.getHostedContests(),
+                response.getReviewContests());
         return response;
     }
 
-    public void logout(Long userId, String accessToken, String sessionId) {
+    public void  logout(Long userId, String accessToken, String sessionId) {
         tokenService.blacklistAccessToken(accessToken);
         tokenService.revokeSession(userId, sessionId);
         log.info("로그아웃 완료 - userId: {}, sessionId: {}", userId, sessionId);
@@ -164,12 +163,13 @@ public class AuthService {
         }
 
         userRepository.delete(user);
+        tokenService.revokeAllUserSessions(userId);
         log.info("회원탈퇴 완료 - userId: {}", userId);
     }
 
-    private void sendVerificationCodeWithLog(String email, String nickname, boolean resent) {
+    private void sendVerificationCodeWithLog(String email, String nickname, boolean reSent) {
         mailService.sendVerificationCode(email);
-        if (resent) {
+        if (reSent) {
             log.info("회원가입 인증번호 재발송 완료 - 이메일: {}, 닉네임: {}", email, nickname);
             return;
         }
@@ -188,8 +188,8 @@ public class AuthService {
         String refreshToken = tokenService.issueRefreshToken(user.getId(), user.getEmail(), sessionId, "", "");
 
         List<Long> joinedContests = participantRepository.findContestIdsByUserId(user.getId());
-        List<Long> hostedContests = contestReviewerRepository.findContestIdsByReviewerEmail(user.getEmail());
-        List<Long> createdContests = contestRepository.findContestIdsByCreatorId(user.getId());
+        List<Long> reviewContests = contestReviewerRepository.findContestIdsByReviewerEmail(user.getEmail());
+        List<Long> hostedContests = contestRepository.findContestIdsByCreatorId(user.getId());
 
         log.info("초대 토큰으로 자동 로그인 완료 - userId: {}", userId);
 
@@ -200,7 +200,7 @@ public class AuthService {
                 .sessionId(sessionId)
                 .joinedContests(joinedContests)
                 .hostedContests(hostedContests)
-                .createdContests(createdContests)
+                .reviewContests(reviewContests)
                 .build();
     }
 
