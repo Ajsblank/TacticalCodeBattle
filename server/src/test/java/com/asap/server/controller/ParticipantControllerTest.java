@@ -5,7 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doNothing;
-import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -15,6 +15,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -25,11 +26,14 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
 import com.asap.server.domain.Users;
+import com.asap.server.dto.request.CodeSubmitRequest;
 import com.asap.server.dto.request.TestSubmitRequest;
+import com.asap.server.dto.response.CodeSubmitResponse;
 import com.asap.server.dto.response.ContestParticipantResponse;
 import com.asap.server.global.type.Language;
 import com.asap.server.repository.usersRepository;
 import com.asap.server.service.ContestService;
+import com.asap.server.service.CodeService;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("ParticipantController 단위 테스트")
@@ -37,7 +41,7 @@ class ParticipantControllerTest {
 
     @Mock private ContestService contestService;
     @Mock private usersRepository userRepository;
-    @Mock private CodeController codeController;
+    @Mock private CodeService codeService;
 
     @InjectMocks
     private ParticipantController participantController;
@@ -131,6 +135,7 @@ class ParticipantControllerTest {
         ResponseEntity<String> result = participantController.multipleSubmitContest(1L, req);
 
         assertThat(result.getStatusCode()).isEqualTo(HttpStatus.OK);
+        verify(codeService, never()).submitCode(anyLong(), any(CodeSubmitRequest.class));
     }
 
     @Test
@@ -145,10 +150,16 @@ class ParticipantControllerTest {
         req.setSourceCode("int main(){}");
 
         when(userRepository.findByEmail("test_01@test.com")).thenReturn(Optional.of(testUser));
-        when(codeController.submitBattle(any())).thenReturn(mock(ResponseEntity.class));
+        when(codeService.submitCode(anyLong(), any(CodeSubmitRequest.class)))
+                .thenReturn(new CodeSubmitResponse(true, "submitted"));
 
         ResponseEntity<String> result = participantController.multipleSubmitContest(1L, req);
 
         assertThat(result.getStatusCode()).isEqualTo(HttpStatus.OK);
+        ArgumentCaptor<CodeSubmitRequest> requestCaptor = ArgumentCaptor.forClass(CodeSubmitRequest.class);
+        verify(codeService).submitCode(org.mockito.ArgumentMatchers.eq(1L), requestCaptor.capture());
+        assertThat(requestCaptor.getValue().getContestId()).isEqualTo(1L);
+        assertThat(requestCaptor.getValue().getLanguage()).isEqualTo(Language.CPP);
+        assertThat(requestCaptor.getValue().getSourceCode()).isEqualTo("int main(){}");
     }
 }

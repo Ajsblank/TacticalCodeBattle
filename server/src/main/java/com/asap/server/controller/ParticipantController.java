@@ -23,6 +23,7 @@ import com.asap.server.dto.request.TestSubmitRequest;
 import com.asap.server.dto.response.ContestParticipantResponse;
 import com.asap.server.repository.usersRepository;
 import com.asap.server.service.ContestService;
+import com.asap.server.service.CodeService;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -41,7 +42,7 @@ public class ParticipantController {
 
   private final ContestService contestService;
   private final usersRepository userRepository;
-  private final CodeController codeController;
+  private final CodeService codeService;
 
   @PostMapping("/{contestId}/join")
   @Operation(summary = "대회 참가 신청")
@@ -92,11 +93,10 @@ public class ParticipantController {
         }
 
         CodeSubmitRequest request = new CodeSubmitRequest();
-        request.setUserId(user.getId());
         request.setContestId(contestId);
         request.setLanguage(req.getLanguage());
         request.setSourceCode(req.getSourceCode());
-        codeController.submitBattle(request);
+        codeService.submitCode(user.getId(), request);
         log.info("test_{} 제출 완료", String.format("%02d", i));
         Thread.sleep(200);
       } catch (Exception e) {

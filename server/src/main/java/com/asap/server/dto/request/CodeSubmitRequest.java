@@ -11,8 +11,6 @@ import lombok.Setter;
 @Setter
 public class CodeSubmitRequest {
     @NotNull
-    private Long userId;
-    @NotNull
     private Long contestId;
     @NotNull
     private Language language;

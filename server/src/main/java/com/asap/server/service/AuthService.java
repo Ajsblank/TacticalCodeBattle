@@ -42,7 +42,6 @@ public class AuthService {
     private final Map<String, PendingSignup> pendingSignupStore = new ConcurrentHashMap<>();
     private final CodeBattleContestRepository contestRepository;
 
-    @Transactional
     public void signup(SignupRequest request) {
         if (userRepository.existsByEmail(request.getEmail())) {
             log.info("이미 가입된 이메일입니다.");
@@ -137,12 +136,13 @@ public class AuthService {
                 .build();
         log.info(
                 "로그인 응답 - userId: {}, sessionId: {}, joinedContests: {}, hostedContests: {}, reviewContests: {}",
-                response.getUserId(), response.getSessionId(), response.getJoinedContests(), response.getHostedContests(),
+                response.getUserId(), response.getSessionId(), response.getJoinedContests(),
+                response.getHostedContests(),
                 response.getReviewContests());
         return response;
     }
 
-    public void  logout(Long userId, String accessToken, String sessionId) {
+    public void logout(Long userId, String accessToken, String sessionId) {
         tokenService.blacklistAccessToken(accessToken);
         tokenService.revokeSession(userId, sessionId);
         log.info("로그아웃 완료 - userId: {}, sessionId: {}", userId, sessionId);
@@ -169,10 +169,9 @@ public class AuthService {
 
     private void sendVerificationCodeWithLog(String email, String nickname, boolean reSent) {
         mailService.sendVerificationCode(email);
-        if (reSent) {
+        if (reSent)
             log.info("회원가입 인증번호 재발송 완료 - 이메일: {}, 닉네임: {}", email, nickname);
-            return;
-        }
-        log.info("회원가입 인증번호 발송 완료 - 이메일: {}, 닉네임: {}", email, nickname);
+        else
+            log.info("회원가입 인증번호 발송 완료 - 이메일: {}, 닉네임: {}", email, nickname);
     }
 }
