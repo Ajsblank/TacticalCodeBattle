@@ -33,6 +33,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.asap.server.domain.CodeBattleContest;
 import com.asap.server.domain.CodeBattleMatch;
+import com.asap.server.domain.CodeBattleParticipant;
 import com.asap.server.domain.ContestSwissMatch;
 import com.asap.server.domain.ContestSwissSession;
 import com.asap.server.domain.FullLeagueResult;
@@ -57,6 +58,7 @@ import com.asap.server.repository.ContestSwissMatchRepository;
 import com.asap.server.repository.ContestSwissSessionRepository;
 import com.asap.server.repository.FullLeagueResultRepository;
 import com.asap.server.repository.ProfileRepository;
+import com.asap.server.repository.CodeBattleParticipantRepository;
 import com.asap.server.service.ContestRunService;
 import com.asap.server.service.ContestService;
 import com.asap.server.service.FullLeagueService;
@@ -95,6 +97,7 @@ public class ContestController {
     private final ContestSwissMatchRepository swissMatchRepository;
     private final CodeBattleMatchRepository matchRepository;
     private final ProfileRepository profileRepository;
+    private final CodeBattleParticipantRepository participantRepository;
 
     @Operation(summary = "비인증 대회 생성(JSON)", description = "POST /api/contests/create/uncertified application/json")
     @PostMapping(value = "/create/uncertified", consumes = "application/json")
@@ -360,35 +363,26 @@ public class ContestController {
                 // 종료된 세션: DB에서 최종 결과를 가져와 단발성 SSE로 전달 후 즉시 close
                 SseEmitter emitter = new SseEmitter(0L);
                 try {
-                    String json=null;
                     try {
-                        SwissResultResponse result = objectMapper.readValue(json, SwissResultResponse.class);
+                        ContestSwissSession latestSession = sessionRepository
+                                .findTopByContestIdAndSessionNumberOrderByIdDesc(contestId, sessionNumber)
+                                .orElseThrow(() -> new ResponseStatusException(
+                                        HttpStatus.NOT_FOUND,
+                                        "세션을 찾을 수 없습니다."));
                         // DTO에 없는 필드를 Map으로 보완
                         Map<String, Object> response_ = new LinkedHashMap<>();
-                        response_.put("session_number", result.getSessionNumber());
-                        response_.put("status", "END");
-                        response_.put("total_rounds", result.getTotalRounds());
+                        response_.put("session_number", latestSession.getSessionNumber());
+                        response_.put("status", latestSession.getStatus().name());
+                        response_.put("total_rounds", latestSession.getTotalRounds());
                         // participants 추가
-                        List<Long> userIds = result.getFinalStandings() != null
-                                ? result.getFinalStandings().stream()
-                                        .map(SwissResultResponse.StandingDto::getUserId)
-                                        .toList()
-                                : List.of();
-                        response_.put("participants", getNicknameTagMap(userIds));
-                        response_.put("rounds", result.getRounds());
+                        List<CodeBattleParticipant> participants = participantRepository.findAllByContestId(contestId);
+                        response_.put("participants", getNicknameTagMap(
+                                participants.stream().map(CodeBattleParticipant::getUser).map(u -> u.getId()).toList())
+                        );
+                        response_.put("rounds", latestSession.getCurrentRound());
                         emitter.send(SseEmitter.event().name("init").data(response_));
-                    } catch (JsonProcessingException e) {
-                        log.error("[SSE][END] JSON 파싱 실패. key={}", e);
-                        Map<String, Object> errResp = new LinkedHashMap<>();
-                        errResp.put("status", "END");
-                        errResp.put("total_rounds", 0);
-                        errResp.put("participants", Map.of());
-                        errResp.put("rounds", List.of());
-                        errResp.put("message", "결과 데이터 파싱 중 오류가 발생했습니다.");
-                        emitter.send(SseEmitter.event().name("init").data(errResp));
                     } catch (Exception e) {
-                        // S3 파일 없음 = 종료는 됐지만 아직 집계 중이거나 비정상 종료
-                        log.warn("[SSE][END] S3 파일 없음 또는 조회 실패. key={}", e);
+                        log.error("[스위스리그] 종료된 세션 SSE 구독 중 오류 발생. contestId={} sessionNumber={}", contestId, sessionNumber, e);
                         Map<String, Object> emptyResp = new LinkedHashMap<>();
                         emptyResp.put("status", "END");
                         emptyResp.put("total_rounds", 0);
@@ -442,22 +436,11 @@ public class ContestController {
                 return ResponseEntity.badRequest()
                         .body(Map.of("message", "아직 종료되지 않은 대회입니다."));
             }
+            try {
                 String json=null;
-            try {
-
-            } catch (Exception e) {
-                // S3 파일 없음 = 종료는 됐지만 아직 집계 중이거나 비정상 종료
-                Map<String, Object> emptyResp = new LinkedHashMap<>();
-                emptyResp.put("status", "END");
-                emptyResp.put("total_rounds", 0);
-                emptyResp.put("participants", Map.of());
-                emptyResp.put("rounds", List.of());
-                emptyResp.put("message", "아직 집계 중이거나 데이터가 존재하지 않습니다.");
-                return ResponseEntity.accepted().body(emptyResp);
-            }
-            try {
                 SwissResultResponse response = objectMapper.readValue(json, SwissResultResponse.class);
                 Map<Long, String> nicknameTagMap = getNicknameTagMap(
+                
                         response.getFinalStandings().stream().map(SwissResultResponse.StandingDto::getUserId).toList());
                 response.getFinalStandings()
                         .forEach(s -> s.setNicknameTag(nicknameTagMap.getOrDefault(s.getUserId(), "")));

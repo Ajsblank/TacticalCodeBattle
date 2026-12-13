@@ -43,18 +43,18 @@ public class Profile {
   private String affiliation;
 
   @Column(nullable = true)
-  private String image_url;
+  private String image;
 
   @Column(nullable = false)
   private LocalDateTime updated_at;
 
   @Builder
-  public Profile(Users user, String nickname, Integer tag, String bio, String image_url, String affiliation) {
+  public Profile(Users user, String nickname, Integer tag, String bio, String image, String affiliation) {
     this.user = user;
     this.nickname = nickname;
     this.tag = tag;
     this.bio = bio;
-    this.image_url = image_url;
+    this.image = image;
     this.affiliation = affiliation;
   }
 
@@ -67,15 +67,15 @@ public class Profile {
     this.tag = tag;
   }
 
-  public void updateDetails(String bio, String affiliation, String image_url) {
+  public void updateDetails(String bio, String affiliation, String image) {
     if (bio != null) {
       this.bio = bio;
     }
     if (affiliation != null) {
       this.affiliation = affiliation;
     }
-    if (image_url != null) {
-      this.image_url = image_url;
+    if (image != null) {
+      this.image = image;
     }
   }
 

@@ -88,7 +88,7 @@ public class ProfileService {
             profile -> {
               String tagCode = String.format("%04d", profile.getTag());
               String nicknameTag = profile.getNickname() + "-" + tagCode;
-              String imageUrl = profile.getImage_url();
+              String imageUrl = profile.getImage();
               return ProfileListResponse.builder()
                   .nicknameTag(nicknameTag)
                   .imageUrl(imageUrl)

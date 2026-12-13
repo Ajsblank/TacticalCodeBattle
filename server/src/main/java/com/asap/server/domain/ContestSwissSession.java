@@ -49,6 +49,10 @@ public class ContestSwissSession {
   private Integer sessionNumber;
   @Column(name = "started_at")
   private LocalDateTime startedAt;
+  @Column(name = "total_rounds")
+  private Integer totalRounds;
+  @Column(name = "current_round")
+  private Integer currentRound;
   @Column(name = "finished_at")
   private LocalDateTime finishedAt;
   // 새로 생성

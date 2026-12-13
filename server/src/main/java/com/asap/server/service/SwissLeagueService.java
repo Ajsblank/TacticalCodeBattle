@@ -18,21 +18,21 @@ import org.springframework.transaction.annotation.Transactional;
 import com.asap.server.domain.CodeBattleContest;
 import com.asap.server.domain.CodeBattleParticipant;
 import com.asap.server.domain.CodeBattleSubmission;
+import com.asap.server.domain.ContestResult;
 import com.asap.server.domain.ContestSwissMatch;
 import com.asap.server.domain.ContestSwissRound;
 import com.asap.server.domain.ContestSwissSession;
 import com.asap.server.domain.Profile;
-import com.asap.server.domain.SwissSessionResult;
 import com.asap.server.dto.response.CodeBattleMatchResult;
 import com.asap.server.global.type.ContestStatus;
 import com.asap.server.global.type.MatchStatus;
 import com.asap.server.global.type.ResultType;
 import com.asap.server.repository.CodeBattleContestRepository;
 import com.asap.server.repository.CodeBattleParticipantRepository;
+import com.asap.server.repository.ContestResultRepository;
 import com.asap.server.repository.ContestSwissMatchRepository;
 import com.asap.server.repository.ContestSwissRoundRepository;
 import com.asap.server.repository.ContestSwissSessionRepository;
-import com.asap.server.repository.SwissSessionResultRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -45,7 +45,7 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 @RequiredArgsConstructor
 public class SwissLeagueService {
-  private final SwissSessionResultRepository swissSessionResultRepository;
+  private final ContestResultRepository contestResultRepository;
   private final CodeBattleContestRepository contestRepository;
   private final CodeBattleParticipantRepository participantRepository;
   private final ContestSwissSessionRepository swissSessionRepository;
@@ -68,7 +68,7 @@ public class SwissLeagueService {
       CodeBattleContest contest = contestRepository.findById(contestId)
           .orElseThrow(() -> new IllegalArgumentException("대회를 찾을 수 없습니다. id=" + contestId));
 
-      // 1. 세션 값 초기화
+      // 세션 값 초기화
       ContestSwissSession session = swissSessionRepository.findById(sessionId)
           .orElseThrow(() -> new EntityNotFoundException("세션을 찾을 수 없습니다. id=" + sessionId));
       int sessionNumber = session.getSessionNumber();
@@ -432,17 +432,18 @@ public class SwissLeagueService {
           .orElseThrow(() -> new IllegalArgumentException("세션 없음: " + sessionId));
       Long contestId = session.getContest().getId();
 
-      // 매치 목록을 DB 조회 (최종)
+      // 매치 목록 DB 조회
       List<ContestSwissMatch> allMatches = swissMatchRepository
           .findByRound_Session_IdAndRound_Status(sessionId, MatchStatus.FINISHED);
 
-      // 승/무/패 집계 현재 부전승은 집계 안함
+      // 승/무/패 집계, 현재 부전승은 집계 안함
       Map<Long, Integer> winsMap = new HashMap<>();
       Map<Long, Integer> drawsMap = new HashMap<>();
       Map<Long, Integer> lossesMap = new HashMap<>();
       Map<Long, List<Long>> userMatchIds = new HashMap<>();
       Map<Long, List<Long>> opponentsMap = new HashMap<>();
 
+      // 매치 결과 집계
       for (ContestSwissMatch m : allMatches) {
         if (m.getResult() == ResultType.BYE) {
           Long uid = m.getUser1().getId();
@@ -476,33 +477,37 @@ public class SwissLeagueService {
             - lossesMap.getOrDefault(userId, 0);
         pointsMap.put(userId, points);
       }
-
-      Map<Long, LocalDateTime> submissionTimeMap = new HashMap<>();
-      participantRepository.findByContestId(contestId).forEach(p -> {
-        if (p.getSubmission() != null && p.getSubmission().getCreatedAt() != null) {
-          submissionTimeMap.put(p.getUser().getId(), p.getSubmission().getCreatedAt());
-        }
-      });
+      // 기록 제출 시간 기준으로 매핑 (빠른 제출이 우선)
+      // Map<Long, LocalDateTime> submissionTimeMap = new HashMap<>();
+      // participantRepository.findByContestId(contestId).forEach(p -> {
+      // if (p.getSubmission() != null && p.getSubmission().getCreatedAt() != null) {
+      // submissionTimeMap.put(p.getUser().getId(), p.getSubmission().getCreatedAt());
+      // }
+      // });
       List<Long> userIds = new ArrayList<>(userMatchIds.keySet());
       userIds.sort((a, b) -> {
         int cmp = Integer.compare(
             pointsMap.getOrDefault(b, 0),
             pointsMap.getOrDefault(a, 0));
-        if (cmp != 0)
-          return cmp;
-        LocalDateTime ta = submissionTimeMap.getOrDefault(a, LocalDateTime.MAX);
-        LocalDateTime tb = submissionTimeMap.getOrDefault(b, LocalDateTime.MAX);
-        return ta.compareTo(tb);
+        return cmp;
+        // 현재 는 점수만으로 정렬, 동점자 처리 시 제출 시간 기준으로 정렬 가능
+        // if (cmp != 0)
+        // return cmp;
+        // LocalDateTime ta = submissionTimeMap.getOrDefault(a, LocalDateTime.MAX);
+        // LocalDateTime tb = submissionTimeMap.getOrDefault(b, LocalDateTime.MAX);
+        // return ta.compareTo(tb);
       });
 
+      // 유저 별 매치 결과 저장
       List<Map<String, Object>> standings = new ArrayList<>();
       int rank = 1;
       int prevPoints = Integer.MIN_VALUE;
       for (int i = 0; i < userIds.size(); i++) {
         Long userId = userIds.get(i);
         int points = pointsMap.getOrDefault(userId, 0);
+        // 점수가 바뀌면 랭크 갱신, 같으면 동일 랭크 유지
         if (points != prevPoints) {
-          rank = i + 1; // dense ranking이 아니라 건너뛰기지만 여기선 i+1 대신 별도 카운터
+          rank = i + 1;
           prevPoints = points;
         }
         Map<String, Object> s = new LinkedHashMap<>();
@@ -516,14 +521,15 @@ public class SwissLeagueService {
         s.put("match_ids", userMatchIds.getOrDefault(userId, List.of()));
         standings.add(s);
       }
+      // 라운드별 매치 결과 저장
       List<ContestSwissRound> allRounds = swissRoundRepository.findBySessionIdAndStatusOrderByRoundNumber(sessionId,
           MatchStatus.FINISHED);
       List<Map<String, Object>> roundList = new ArrayList<>();
+      Map<Long, List<ContestSwissMatch>> matchesByRound = allMatches.stream()
+          .collect(Collectors.groupingBy(m -> m.getRound().getId()));
       for (ContestSwissRound round : allRounds) {
         List<Map<String, Object>> matchList = new ArrayList<>();
-        for (ContestSwissMatch m : allMatches) {
-          if (!m.getRound().getId().equals(round.getId()))
-            continue;
+        for (ContestSwissMatch m : matchesByRound.getOrDefault(round.getId(), List.of())) {
           Map<String, Object> matchMap = new LinkedHashMap<>();
           matchMap.put("match_id", m.getId());
           matchMap.put("user1_id", m.getUser1().getId());
@@ -541,18 +547,19 @@ public class SwissLeagueService {
         roundList.add(roundMap);
       }
 
+      // 세션 결과 구성
       Map<String, Object> result = new LinkedHashMap<>();
       result.put("session_number", session.getSessionNumber());
       result.put("total_participants", userIds.size());
       result.put("total_rounds", allRounds.size());
       result.put("final_standings", standings);
       result.put("rounds", roundList);
-      String json = objectMapper.writeValueAsString(result);
+
       // 결과 저장
-      SwissSessionResult saved = swissSessionResultRepository.findBySessionId(sessionId)
-          .orElseGet(() -> SwissSessionResult.of(contestId, sessionId));
-      saved.update(userIds.size(), result); // 이미 만든 LinkedHashMap
-      swissSessionResultRepository.save(saved);
+      ContestResult saved = contestResultRepository.findBySession_Id(sessionId)
+          .orElseGet(() -> ContestResult.of(session));
+      saved.updateResult(result);
+      contestResultRepository.save(saved);
       log.info("[스위스리그] sessionId={} 결과 DB 저장 완료", sessionId);
 
       // 세션 완료 처리
@@ -577,7 +584,7 @@ public class SwissLeagueService {
   public void processSwissResult(String rawData) throws JsonProcessingException {
     CodeBattleMatchResult result = objectMapper.readValue(rawData, CodeBattleMatchResult.class);
     ContestSwissMatch match = swissMatchRepository.findById(result.getMatchId())
-        .orElseThrow(() -> new RuntimeException("Match not found (ID: " + result.getMatchId() + ")"));
+        .orElseThrow(() -> new RuntimeException("해당 매치가 DB에 존재하지 않습니다 (ID: " + result.getMatchId() + ")"));
 
     if (match.getResult() != ResultType.BYE) {
       int comp = result.getWinner();
@@ -629,16 +636,21 @@ public class SwissLeagueService {
   }
 
   public void restoreSessionState(Long contestId, Long sessionId) {
-    if (sseService.getSessionState(contestId, sessionId) != null)
+    if (sseService.getSessionState(contestId, sessionId) != null) {
+      log.info("[스위스리그] sessionId={} 이미 상태 존재, 복원 스킵", sessionId);
       return;
+    }
 
     ContestSwissSession session = swissSessionRepository.findById(sessionId).orElse(null);
-    if (session == null)
+    if (session == null) {
+      log.warn("[스위스리그] sessionId={} 세션 없음, 상태 복원 스킵", sessionId);
       return;
+
+    }
 
     List<ContestSwissRound> rounds = swissRoundRepository.findBySessionId(sessionId);
     rounds.sort(Comparator.comparing(ContestSwissRound::getRoundNumber));
-
+    
     String totalStr = redisTemplate.opsForValue().get("swiss:session:" + sessionId + totalKey);
     int totalRounds = (totalStr != null) ? Integer.parseInt(totalStr) : rounds.size();
 

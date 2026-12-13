@@ -20,7 +20,7 @@ public interface CodeBattleParticipantRepository extends JpaRepository<CodeBattl
     Optional<CodeBattleParticipant> findByUserIdAndContestId(Long userId, Long contestId);
 
     Page<CodeBattleParticipant> findAllByContestId(Long contestId, Pageable pageable);
-
+    List<CodeBattleParticipant> findAllByContestId(Long contestId);
     List<CodeBattleParticipant> findByContestId(Long contestId);
 
     List<CodeBattleParticipant> findByContestIdAndSubmissionIsNotNull(Long contestId);

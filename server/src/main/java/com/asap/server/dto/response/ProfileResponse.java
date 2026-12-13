@@ -17,12 +17,12 @@ public class ProfileResponse {
   private String profileUrl;
   private String bio;
   private String affiliation;
-  private String imageUrl;
+  private String image;
 
   public static ProfileResponse from(Profile profile) {
     String tagCode = String.format("%04d", profile.getTag());
     String nicknameTag = profile.getNickname() + "-" + tagCode;
-    String imageUrl = profile.getImage_url();
+    String image = profile.getImage();
     return ProfileResponse.builder()
         .userId(profile.getUser().getId())
         .nickname(profile.getNickname())
@@ -30,7 +30,7 @@ public class ProfileResponse {
         .nicknameTag(nicknameTag)
         .bio(profile.getBio())
         .affiliation(profile.getAffiliation())
-        .imageUrl(imageUrl)
+        .image(image)
         .build();
   }
 
