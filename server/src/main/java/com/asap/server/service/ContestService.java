@@ -18,7 +18,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import com.asap.server.domain.CodeBattleContest;
 import com.asap.server.domain.CodeBattleExampleAI;
 import com.asap.server.domain.CodeBattleMatch;
-import com.asap.server.domain.CodeBattleParticipant;
 import com.asap.server.domain.CodeBattleSampleCode;
 import com.asap.server.domain.ContestReviewer;
 import com.asap.server.domain.Users;
@@ -33,7 +32,6 @@ import com.asap.server.dto.response.CodeBattleAiMatchResult;
 import com.asap.server.dto.response.CodeBattleMySubmissionResponse;
 import com.asap.server.dto.response.ContestDetailResponse;
 import com.asap.server.dto.response.ContestListResponse;
-import com.asap.server.dto.response.ContestParticipantResponse;
 import com.asap.server.dto.response.ContestResponse;
 import com.asap.server.dto.response.ExampleAiResponse;
 import com.asap.server.dto.response.SampleCodeResponse;
@@ -60,7 +58,6 @@ public class ContestService {
 
     private final CodeBattleContestRepository contestRepository;
     private final CodeBattleExampleAIRepository exampleAIRepository;
-    private final CodeBattleParticipantRepository participantRepository;
     private final ContestReviewerRepository reviewerRepository;
     private final usersRepository userRepository;
     private final ContestRunService contestRun;
@@ -498,52 +495,6 @@ public class ContestService {
     public CodeBattleContest getContestById(Long contestId) {
         return contestRepository.findById(contestId)
                 .orElseThrow(() -> new IllegalArgumentException("해당 ID의 대회를 찾을 수 없습니다: " + contestId));
-    }
-
-    @Transactional
-    public void joinContest(Long contestId, String email) {
-        CodeBattleContest contest = getContestById(contestId);
-        validateJoinableContestStatus(contest.getStatus());
-
-        Users user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
-
-        if (participantRepository.existsByUserIdAndContestId(user.getId(), contestId)) {
-            throw new IllegalArgumentException("이미 참가 신청한 대회입니다.");
-        }
-
-        long currentParticipants = participantRepository.countByContestId(contestId);
-        if (currentParticipants >= contest.getMaxParticipants()) {
-            throw new IllegalArgumentException("대회 최대 참가자 수를 초과했습니다.");
-        }
-
-        CodeBattleParticipant participant = new CodeBattleParticipant(user, contest, 0, null);
-        participantRepository.save(participant);
-    }
-
-    @Transactional
-    public void cancelJoinContest(Long contestId, String email) {
-        Users user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new IllegalArgumentException("사용자를 찾을 수 없습니다."));
-
-        CodeBattleParticipant participant = participantRepository.findByUserIdAndContestId(user.getId(), contestId)
-                .orElseThrow(() -> new IllegalArgumentException("참가 신청 내역이 없습니다."));
-
-        participantRepository.delete(participant);
-    }
-
-    @Transactional(readOnly = true)
-    public Page<ContestParticipantResponse> getContestParticipants(Long contestId, Pageable pageable) {
-        getContestById(contestId);
-
-        return participantRepository.findAllByContestId(contestId, pageable)
-                .map(ContestParticipantResponse::from);
-    }
-
-    private void validateJoinableContestStatus(ContestStatus status) {
-        if (status == ContestStatus.END || status == ContestStatus.CANCELED) {
-            throw new IllegalArgumentException("종료되거나 취소된 대회에는 참가할 수 없습니다.");
-        }
     }
 
     private DatePolicy resolveDatePolicyForCreate(

@@ -38,6 +38,7 @@ public class SseService {
     private final ScheduledExecutorService heartbeatScheduler = Executors.newScheduledThreadPool(1);
 
     public SseEmitter subscribe(Long userId) {
+        log.info("[SSE 연결 요청] userId={}", userId);
         SseEmitter emitter = new SseEmitter(30 * 60 * 1000L);
         emitters.put(userId, emitter);
 
