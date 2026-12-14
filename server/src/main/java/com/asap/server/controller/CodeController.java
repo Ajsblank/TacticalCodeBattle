@@ -40,7 +40,6 @@ public class CodeController {
             @PathVariable Long submissionId,
             @AuthenticationPrincipal Long userId) {
         return ResponseEntity.ok(codeService.getSubmissionCode(submissionId, userId));
-
     }
 
     // 현재 CPP만 지원

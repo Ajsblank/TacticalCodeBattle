@@ -17,14 +17,18 @@ import com.asap.server.domain.CodeBattleParticipant;
 import com.asap.server.domain.CodeBattleSubmission;
 import com.asap.server.domain.FullLeagueResult;
 import com.asap.server.dto.response.CodeBattleMatchResult;
+import com.asap.server.dto.response.FinalResultResponse;
+import com.asap.server.global.type.ContestStatus;
 import com.asap.server.repository.CodeBattleContestRepository;
 import com.asap.server.repository.CodeBattleMatchRepository;
 import com.asap.server.repository.CodeBattleParticipantRepository;
 import com.asap.server.repository.FullLeagueResultRepository;
+import com.asap.server.repository.ProfileRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
+import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -37,6 +41,7 @@ public class FullLeagueService {
     private final CodeBattleContestRepository contestRepository;
     private final CodeBattleParticipantRepository participantRepository;
     private final CodeBattleMatchRepository matchRepository;
+    private final ProfileRepository profileRepository;
     private final ObjectMapper objectMapper;
     private final StringRedisTemplate redisTemplate;
     private final SseService sseService;
@@ -141,7 +146,7 @@ public class FullLeagueService {
 
         // JSON 구성
         ObjectNode rootNode = objectMapper.createObjectNode();
-        rootNode.put("submissionId", matchId); // 이름 오류 부분 (정상 작동)
+        rootNode.put("matchId", matchId); // 이름 오류 부분 (정상 작동)
         rootNode.put("timeLimitSec", contest.getTimeLimitSec());
         rootNode.put("memoryLimitMb", contest.getMemoryLimitMB());
         rootNode.put("aiOrder", aiOrder);
@@ -287,7 +292,7 @@ public class FullLeagueService {
     public void processNormalFullResult(String rawData) throws JsonProcessingException {
         CodeBattleMatchResult result = objectMapper.readValue(rawData, CodeBattleMatchResult.class);
         CodeBattleMatch match = matchRepository.findById(result.getMatchId())
-                .orElseThrow(() -> new RuntimeException("매치를 찾을 수 없습니다. 매치 ID: " + result.getMatchId()) );
+                .orElseThrow(() -> new RuntimeException("매치를 찾을 수 없습니다. 매치 ID: " + result.getMatchId()));
 
         int comp = result.getWinner();
         if (comp == 1) {
@@ -303,7 +308,7 @@ public class FullLeagueService {
 
         match.setLog(result.getLog());
         matchRepository.save(match);
-        
+
         sseService.sendToUser(match.getUser1().getId(), result);
         sseService.sendToUser(match.getUser2().getId(), result);
 
@@ -324,4 +329,30 @@ public class FullLeagueService {
         }
     }
 
+    @Transactional(readOnly = true)
+    public FinalResultResponse getFinalResult(Long contestId) {
+        CodeBattleContest contest = contestRepository.findById(contestId)
+                .orElseThrow(() -> new IllegalArgumentException("해당 ID의 대회를 찾을 수 없습니다: " + contestId));
+
+        if (contest.getStatus() != ContestStatus.END)
+            throw new IllegalArgumentException("아직 종료되지 않은 대회입니다.");
+
+        // 결과 조회
+        Map<String, Object> result = fullLeagueResultRepository.findByContestId(contestId)
+                .map(FullLeagueResult::getResult)
+                .orElseThrow(() -> new IllegalArgumentException("풀리그 결과가 없습니다. contestId=" + contestId));
+        FinalResultResponse response = objectMapper.convertValue(result, FinalResultResponse.class);
+        Map<Long, String> nicknameTagMap = getNicknameTagMap(
+                response.getFinalStandings().stream().map(FinalResultResponse.StandingDto::getUserId).toList());
+        response.getFinalStandings()
+                .forEach(s -> s.setNicknameTag(nicknameTagMap.getOrDefault(s.getUserId(), "")));
+        return response;
+    }
+
+    private Map<Long, String> getNicknameTagMap(List<Long> userIds) {
+        return profileRepository.findByUserIdIn(userIds).stream()
+                .collect(Collectors.toMap(
+                        p -> p.getUser().getId(),
+                        p -> p.getNickname() + "-" + String.format("%04d", p.getTag())));
+    }
 }

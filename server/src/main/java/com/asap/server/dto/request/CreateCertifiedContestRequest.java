@@ -8,10 +8,10 @@ import com.asap.server.global.type.ContestStatus;
 import com.asap.server.global.type.Language;
 import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonFormat;
-import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -19,36 +19,15 @@ import jakarta.validation.constraints.Positive;
 import lombok.Getter;
 import lombok.Setter;
 
-/**
- * 인증 대회 생성 요청
- * POST /api/contests/create/certified
- * 비인증 대회와 달리 reviewerEmails는 필수이며, visualizationHtml과 soloPlayHtml도 필수입니다.
- */
+//비인증 대회와 달리 reviewerEmails는 필수이며, visualizationHtml과 soloPlayHtml도 필수입니다.
 @Getter
 @Setter
 @Schema(description = "인증 대회 생성 요청")
-@JsonPropertyOrder({
-    "creatorId",
-    "title",
-    "description",
-    "timeLimitSec",
-    "memoryLimitMb",
-    "maxParticipants",
-    "startDate",
-    "endDate",
-    "status",
-    "reviewerEmails"
-})
-public class CreateCertifiedContestRequest {
+public class CreateCertifiedContestRequest implements ContestCreateRequest {
 
-  @NotNull(message = "creatorId는 필수입니다.")
-  @Schema(description = "대회 생성자 ID", example = "1")
-  private Long creatorId;
-
-  @NotNull(message = "인증 여부는 필수입니다.")
-  @Schema(description = "인증 대회는 true", example = "true")
-  private Boolean certification;
-
+  public boolean isCertified() {
+    return true;
+  }
   @NotNull(message = "제목은 필수입니다.")
   @jakarta.validation.constraints.NotBlank(message = "제목은 필수입니다.")
   private String title;
@@ -90,7 +69,7 @@ public class CreateCertifiedContestRequest {
 
   @NotEmpty(message = "검수자 이메일 리스트는 필수입니다. (최소 1명)")
   @Schema(description = "검수자 이메일 리스트 (필수, 최소 1명)", example = "[\"reviewer1@example.com\", \"reviewer2@example.com\"]")
-  private List<String> reviewerEmails;
+  private List<@NotBlank @Email String> reviewerEmails;
 
   @NotBlank(message = "judgeCode는 필수입니다.")
   @Schema(description = "채점 코드 파일 내용", example = "int main() { return 0; }")

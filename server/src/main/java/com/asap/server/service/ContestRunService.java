@@ -108,11 +108,11 @@ public class ContestRunService {
 
   @Transactional(propagation = Propagation.REQUIRES_NEW)
   public void initSwissContest(Long contestId) {
-    // afterCommit 이후 엔티티는 detach 상태이므로 새 트랜잭션 안에서 직접 조회
     CodeBattleContest contest = contestRepository.findById(contestId)
-        .orElseThrow(() -> new IllegalArgumentException("대회를 찾을 수 없습니다. id=" + contestId));
+            .orElseThrow(() -> new IllegalArgumentException("대회를 찾을 수 없습니다."));
+    // afterCommit 이후 엔티티는 detach 상태이므로 새 트랜잭션 안에서 직접 조회
     if (contest.getStartDate() == null || contest.getEndDate() == null) {
-      log.info("[Scheduler] contestId={} startDate 또는 endDate가 없어 스위스 세션을 생성하지 않습니다.", contestId);
+      log.info("[Scheduler] contestId={} startDate 또는 endDate가 없어 스위스 세션을 생성하지 않습니다.", contest.getId());
       return;
     }
     LocalDateTime now = LocalDateTime.now(ZoneId.of("Asia/Seoul"));
@@ -136,14 +136,15 @@ public class ContestRunService {
 
     if (!sessions.isEmpty()) {
       sessionRepository.saveAll(sessions);
-      log.info("[Scheduler] contestId={} 스위스 세션 {}개 생성 완료", contestId, sessions.size());
+      log.info("[Scheduler] contestId={} 스위스 세션 {}개 생성 완료", contest.getId(), sessions.size());
     } else {
-      log.info("[Scheduler] contestId={} 생성할 스위스 세션 없음", contestId);
+      log.info("[Scheduler] contestId={} 생성할 스위스 세션 없음", contest.getId());
     }
   }
 
-  public void registerContest(CodeBattleContest contest) {
-    Long contestId = contest.getId();
+  public void registerContest(Long contestId) {
+    CodeBattleContest contest = contestRepository.findById(contestId)
+            .orElseThrow(() -> new IllegalArgumentException("대회를 찾을 수 없습니다."));
     Runnable task = () -> self().processMatching(contestId);
 
     Instant startInstant = contest.getStartDate().atZone(ZoneId.of("Asia/Seoul")).toInstant();

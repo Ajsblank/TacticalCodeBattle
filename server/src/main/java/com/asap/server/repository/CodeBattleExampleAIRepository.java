@@ -11,7 +11,7 @@ import com.asap.server.domain.CodeBattleExampleAI;
 public interface CodeBattleExampleAIRepository extends JpaRepository<CodeBattleExampleAI, Long> {
     List<CodeBattleExampleAI> findByContestIdOrderByExampleOrderAsc(Long contestId);
 
-    List<CodeBattleExampleAI> findByContest_id(Long contestId);
+    List<CodeBattleExampleAI> findByContestId(Long contestId);
 
-    void deleteByContest_Id(Long contestId);
+    void deleteByContestId(Long contestId);
 }

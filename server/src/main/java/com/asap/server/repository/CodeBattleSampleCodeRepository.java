@@ -10,4 +10,5 @@ public interface CodeBattleSampleCodeRepository extends JpaRepository<CodeBattle
   List<CodeBattleSampleCode> findByContestIdOrderBySampleOrderAsc(Long contestId);
 
   List<CodeBattleSampleCode> findByContestId(Long contestId);
+  void deleteByContestId(Long contestId);
 }

@@ -15,14 +15,11 @@ public interface CodeBattleMatchRepository extends JpaRepository<CodeBattleMatch
 
         List<CodeBattleMatch> findByContestId(Long contestId);
 
-        List<CodeBattleMatch> findByUser1IdOrUser2Id(Long user1Id, Long user2Id);
+        List<CodeBattleMatch> findByUserIdAndContestId(Long userId, Long contestId);
 
         long countByContestId(Long contestId);
-
-        CodeBattleMatch findByIdAndUser2Id(Long submissionId, Long user2Id);
-
+        
         Optional<CodeBattleMatch> findBySubmissionIdAndUser2Id(Long submissionId, Long user2Id);
-
         List<CodeBattleMatch> findByContestIdAndUser1Id(
                         Long contestId,
                         Long user1Id);

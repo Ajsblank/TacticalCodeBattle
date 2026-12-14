@@ -24,6 +24,7 @@ import com.asap.server.domain.ContestSwissRound;
 import com.asap.server.domain.ContestSwissSession;
 import com.asap.server.domain.Profile;
 import com.asap.server.dto.response.CodeBattleMatchResult;
+import com.asap.server.dto.response.ContestSessionListResponse;
 import com.asap.server.global.type.ContestStatus;
 import com.asap.server.global.type.MatchStatus;
 import com.asap.server.global.type.ResultType;
@@ -51,6 +52,7 @@ public class SwissLeagueService {
   private final ContestSwissSessionRepository swissSessionRepository;
   private final ContestSwissRoundRepository swissRoundRepository;
   private final ContestSwissMatchRepository swissMatchRepository;
+  private final ContestSwissSessionRepository sessionRepository;
   private final ObjectMapper objectMapper;
 
   private final StringRedisTemplate redisTemplate;
@@ -709,5 +711,21 @@ public class SwissLeagueService {
     }
     return map;
   }
+
+    @Transactional
+    public List<ContestSessionListResponse> getSessionList(Long contestId) {
+        return sessionRepository.findByContestId(contestId)
+                .stream()
+                .filter(s -> s.getSessionNumber() != null)
+                .collect(Collectors.toMap(
+                        ContestSwissSession::getSessionNumber,
+                        s -> s,
+                        (a, b) -> b.getId() > a.getId() ? b : a))
+                .values()
+                .stream()
+                .sorted(Comparator.comparing(ContestSwissSession::getSessionNumber))
+                .map(ContestSessionListResponse::from)
+                .collect(Collectors.toList());
+    }
 
 }

@@ -74,7 +74,6 @@ public class ParticipantService {
                 .map(ContestParticipantResponse::from);
     }
 
-    @Transactional
     public String testerCodesSubmit(Long userId, Long contestId, TestSubmitRequest req) {
     
         if(userId != 1L) {

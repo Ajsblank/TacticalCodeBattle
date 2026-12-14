@@ -5,27 +5,27 @@ import java.util.List;
 
 import com.asap.server.domain.CodeBattleContest;
 import com.asap.server.global.type.ContestStatus;
+import com.asap.server.global.type.Language;
 import com.fasterxml.jackson.annotation.JsonFormat;
-import com.fasterxml.jackson.annotation.JsonProperty;
 
 import lombok.Builder;
 import lombok.Getter;
 
 @Getter
 @Builder
-public class ContestResponse {
+public class ContestDetailAdminResponse {
 
   private Long id;
-  @JsonProperty("creator_id")
-  private Long creatorId;
   private String title;
   private String description;
-  private Boolean certification;
+  private Boolean isCertified;
   private Integer timeLimitSec;
   private Integer memoryLimitMb;
-  // 보안 조치 private String judgeCode;
+  private String judgeCode;
+  private Language judgeLanguage;
+  private List<SampleCodeResponse> sampleCodes;
+  private List<ExampleAiResponse> exampleAiCodes;
   private ContestStatus status;
-
   private String visualizationHtml;
   private String soloPlayHtml;
 
@@ -37,24 +37,20 @@ public class ContestResponse {
 
   private Integer maxParticipants;
   private LocalDateTime createdAt;
-  private List<SampleCodeResponse> sampleCodes;
-  private List<ExampleAiResponse> exampleAiCodes;
 
-  public static ContestResponse from(CodeBattleContest contest) {
-    return from(contest, List.of(), List.of());
-  }
-
-  public static ContestResponse from(CodeBattleContest contest, List<ExampleAiResponse> exampleAiCodes,
+  public static ContestDetailAdminResponse from(CodeBattleContest contest, List<ExampleAiResponse> exampleAiCodes,
       List<SampleCodeResponse> sampleCodes) {
-    return ContestResponse.builder()
+    return ContestDetailAdminResponse.builder()
         .id(contest.getId())
-        .creatorId(contest.getCreator() != null ? contest.getCreator().getId() : null)
         .title(contest.getTitle())
         .description(contest.getDescription())
-        .certification(contest.getCertification())
+        .isCertified(contest.getIsCertified())
         .timeLimitSec(contest.getTimeLimitSec())
         .memoryLimitMb(contest.getMemoryLimitMB())
-        // .judgeCode(contest.getJudgeCode())
+        .judgeCode(contest.getJudgeCode())
+        .judgeLanguage(contest.getJudgeLanguage())
+        .exampleAiCodes(exampleAiCodes)
+        .sampleCodes(sampleCodes)
         .status(contest.getStatus())
         .startDate(contest.getStartDate())
         .endDate(contest.getEndDate())
@@ -62,8 +58,6 @@ public class ContestResponse {
         .createdAt(contest.getCreatedAt())
         .visualizationHtml(contest.getVisualizationHtml())
         .soloPlayHtml(contest.getSoloPlayHtml())
-        .sampleCodes(sampleCodes)
-        .exampleAiCodes(exampleAiCodes)
         .build();
   }
 }

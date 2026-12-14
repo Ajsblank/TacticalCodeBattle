@@ -95,18 +95,18 @@ public class CodeService {
             Users aiUser = userRepository.getReferenceById(1L);
             Users submitter = submission.getUser();
 
-            CodeBattleMatch aiMatch = new CodeBattleMatch(
-                    contest,
-                    submitter, // user1 (제출자)
-                    aiUser, // user2 (AI, ID 1)
-                    null, // winner
-                    null, // log
-                    ai.getExampleOrder());
-            aiMatch.setSubmission(submission);
+            CodeBattleMatch aiMatch = CodeBattleMatch.builder()
+                    .contest(contest)
+                    .user1(submitter) 
+                    .user2(aiUser) 
+                    .winner(null) 
+                    .log(null)
+                    .aiOrder(ai.getExampleOrder())
+                    .build();
             matchRepository.save(aiMatch);
 
             ObjectNode rootNode = objectMapper.createObjectNode();
-            rootNode.put("submissionId", submission.getId());
+            rootNode.put("matchId", aiMatch.getId());
             rootNode.put("timeLimitSec", contest.getTimeLimitSec());
             rootNode.put("memoryLimitMb", contest.getMemoryLimitMB());
             rootNode.put("aiOrder", ai.getExampleOrder());

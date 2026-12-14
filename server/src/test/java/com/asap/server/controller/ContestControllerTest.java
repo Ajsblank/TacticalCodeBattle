@@ -36,7 +36,7 @@ import com.asap.server.dto.request.ValidateContestRequest;
 import com.asap.server.dto.response.CodeBattleMySubmissionResponse;
 import com.asap.server.dto.response.ContestDetailResponse;
 import com.asap.server.dto.response.ContestListResponse;
-import com.asap.server.dto.response.ContestResponse;
+import com.asap.server.dto.response.ContestDetailAdminResponse;
 import com.asap.server.global.type.ContestStatus;
 import com.asap.server.global.type.Language;
 import com.asap.server.repository.CodeBattleContestRepository;
@@ -88,7 +88,7 @@ class ContestControllerTest {
     @Test
     @DisplayName("비인증 대회 생성 성공")
     void createContest_success() throws Exception {
-        ContestResponse mockResponse = mock(ContestResponse.class);
+        ContestDetailResponse mockResponse = mock(ContestDetailResponse.class);
         when(mockResponse.getId()).thenReturn(1L);
         when(contestService.createUncertifiedContest(any(), any())).thenReturn(mockResponse);
 

@@ -5,6 +5,8 @@ import java.time.LocalDateTime;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
+import com.asap.server.dto.request.UpdateContestRequest;
+import com.asap.server.dto.response.SampleCodeResponse;
 import com.asap.server.global.type.ContestStatus;
 import com.asap.server.global.type.Language;
 
@@ -62,14 +64,10 @@ public class CodeBattleContest {
   private ContestStatus status;
 
   @Column(nullable = false)
-  // True for certification contest
-  private Boolean isCertification; 
+  private Boolean isCertified; // 인증 여부
 
   @Column(columnDefinition = "TEXT", name = "judge_code")
   private String judgeCode;
-
-  @Column(columnDefinition = "TEXT", name = "sample_code")
-  private String sampleCode;
 
   @JdbcTypeCode(SqlTypes.NAMED_ENUM)
   @Enumerated(EnumType.STRING)
@@ -98,64 +96,46 @@ public class CodeBattleContest {
   @JoinColumn(name = "creator_id", foreignKey = @ForeignKey(name = "fk_contest_user"))
   private Users creator;
 
+  public void update(UpdateContestRequest request) {
+    this.title = keep(this.title, request.getTitle());
+    this.description = keep(this.description, request.getDescription());
+    this.timeLimitSec = keep(this.timeLimitSec, request.getTimeLimitSec());
+    this.memoryLimitMB = keep(this.memoryLimitMB, request.getMemoryLimitMb());
+    this.maxParticipants = keep(this.maxParticipants, request.getMaxParticipants());
+    this.judgeCode = keep(this.judgeCode, request.getJudgeCode());
+    this.judgeLanguage = keep(this.judgeLanguage, request.getJudgeLanguage());
+    this.soloPlayHtml = keep(this.soloPlayHtml, request.getSoloPlayHtml());
+    this.visualizationHtml = keep(this.visualizationHtml, request.getVisualizationHtml());
+  }
+  private static <T> T keep(T original, T updated) {
+    return updated != null ? updated : original;
+  }
+
   @Builder
-  public static CodeBattleContest create(String title, String description, ContestStatus status, Boolean isCertification,
+  private CodeBattleContest(String title, String description, ContestStatus status, Boolean isCertified,
       Integer timeLimitSec, Integer memoryLimitMB, String judgeCode, Language judgeLanguage,
       Integer maxParticipants, LocalDateTime startDate, LocalDateTime endDate,
       String visualizationHtml, String soloPlayHtml, Users creator) {
-      CodeBattleContest contest = new CodeBattleContest();
-      contest.title = title;
-      contest.description = description;
-      contest.status = status;
-      contest.isCertification = isCertification;
-      contest.timeLimitSec = timeLimitSec;
-      contest.memoryLimitMB = memoryLimitMB;
-      contest.judgeCode = judgeCode;
-      contest.judgeLanguage = judgeLanguage;
-      contest.maxParticipants = maxParticipants;
-      contest.startDate = startDate;
-      contest.endDate = endDate;
-      contest.visualizationHtml = visualizationHtml;
-      contest.soloPlayHtml = soloPlayHtml;
-      contest.creator = creator;
-      return contest;
+    this.title = title;
+    this.description = description;
+    this.status = status;
+    this.isCertified = isCertified;
+    this.timeLimitSec = timeLimitSec;
+    this.memoryLimitMB = memoryLimitMB;
+    this.judgeCode = judgeCode;
+    this.judgeLanguage = judgeLanguage;
+    this.maxParticipants = maxParticipants;
+    this.startDate = startDate;
+    this.endDate = endDate;
+    this.visualizationHtml = visualizationHtml;
+    this.soloPlayHtml = soloPlayHtml;
+    this.creator = creator;
   }
 
   public void updateStatusAndSchedule(ContestStatus status, LocalDateTime startDate, LocalDateTime endDate) {
     this.status = status;
     this.startDate = startDate;
     this.endDate = endDate;
-  }
-
-  public void updateContestFields(
-      String title,
-      String description,
-      Integer timeLimitSec,
-      Integer memoryLimitMB,
-      String judgeCode,
-      String sampleCode,
-      Integer maxParticipants) {
-    if (title != null) {
-      this.title = title;
-    }
-    if (description != null) {
-      this.description = description;
-    }
-    if (timeLimitSec != null) {
-      this.timeLimitSec = timeLimitSec;
-    }
-    if (memoryLimitMB != null) {
-      this.memoryLimitMB = memoryLimitMB;
-    }
-    if (judgeCode != null) {
-      this.judgeCode = judgeCode;
-    }
-    if (sampleCode != null) {
-      this.sampleCode = sampleCode;
-    }
-    if (maxParticipants != null) {
-      this.maxParticipants = maxParticipants;
-    }
   }
 
   @PrePersist

@@ -12,6 +12,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -40,12 +41,16 @@ public class CodeBattleMatch {
   private Users user2;
 
   @ManyToOne
-  @JoinColumn(name = "winner_id", foreignKey = @ForeignKey(name = "fk_match_winner"))
-  private Users winner;
+  @JoinColumn(name = "user1_submission_id", foreignKey = @ForeignKey(name = "fk_match_user1_submission"))
+  private CodeBattleSubmission user1Submission;
 
   @ManyToOne
-  @JoinColumn(name = "submission_id", foreignKey = @ForeignKey(name = "fk_match_submission"))
-  private CodeBattleSubmission submission;
+  @JoinColumn(name = "user2_submission_id", foreignKey = @ForeignKey(name = "fk_match_user2_submission"))
+  private CodeBattleSubmission user2Submission;
+
+  @ManyToOne
+  @JoinColumn(name = "winner_id", foreignKey = @ForeignKey(name = "fk_match_winner"))
+  private Users winner;
 
   @Column(columnDefinition = "TEXT")
   private String log;
@@ -60,17 +65,20 @@ public class CodeBattleMatch {
   private Long aiOrder;
 
   public CodeBattleMatch(CodeBattleContest contest, Users user1, Users user2, Users winner, String log) {
-    this(contest, user1, user2, winner, log, 0L);
+    this(contest, user1, user2, winner, log, 0L, null, null);
   }
 
+  @Builder
   public CodeBattleMatch(CodeBattleContest contest, Users user1, Users user2, Users winner, String log,
-      Long aiOrder) {
+      Long aiOrder, CodeBattleSubmission user1Submission, CodeBattleSubmission user2Submission) {
     this.contest = contest;
     this.user1 = user1;
     this.user2 = user2;
     this.winner = winner;
     this.log = log;
     this.aiOrder = aiOrder;
+    this.user1Submission = user1Submission;
+    this.user2Submission = user2Submission;
   }
 
   @PrePersist

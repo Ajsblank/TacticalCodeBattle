@@ -8,7 +8,6 @@ import com.asap.server.global.type.ContestStatus;
 import com.asap.server.global.type.Language;
 import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonFormat;
-import com.fasterxml.jackson.annotation.JsonPropertyOrder;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
 
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -19,29 +18,15 @@ import jakarta.validation.constraints.Positive;
 import lombok.Getter;
 import lombok.Setter;
 
-/**
- * 비인증 대회 생성 요청
- * POST /api/contests/create/uncertified
- */
+
 @Getter
 @Setter
 @Schema(description = "비인증 대회 생성 요청")
-@JsonPropertyOrder({
-    "creatorId",
-    "title",
-    "description",
-    "timeLimitSec",
-    "memoryLimitMb",
-    "maxParticipants",
-    "startDate",
-    "endDate",
-    "status"
-})
-public class CreateUncertifiedContestRequest {
+public class CreateUncertifiedContestRequest implements ContestCreateRequest {
 
-  @NotNull(message = "인증 여부는 필수입니다.")
-  @Schema(description = "비인증 대회는 false", example = "false")
-  private Boolean certification;
+  public boolean isCertified() {
+    return false;
+  }
 
   @NotNull(message = "제목은 필수입니다.")
   @jakarta.validation.constraints.NotBlank(message = "제목은 필수입니다.")
