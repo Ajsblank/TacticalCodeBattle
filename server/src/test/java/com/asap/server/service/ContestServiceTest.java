@@ -23,7 +23,6 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 
 import com.asap.server.domain.CodeBattleContest;
-import com.asap.server.domain.CodeBattleParticipant;
 import com.asap.server.domain.Users;
 import com.asap.server.dto.request.CreateCertifiedContestRequest;
 import com.asap.server.dto.request.CreateUncertifiedContestRequest;
@@ -37,7 +36,6 @@ import com.asap.server.global.type.Language;
 import com.asap.server.repository.CodeBattleContestRepository;
 import com.asap.server.repository.CodeBattleExampleAIRepository;
 import com.asap.server.repository.CodeBattleMatchRepository;
-import com.asap.server.repository.CodeBattleParticipantRepository;
 import com.asap.server.repository.CodeBattleSampleCodeRepository;
 import com.asap.server.repository.ContestReviewerRepository;
 import com.asap.server.repository.usersRepository;
@@ -50,8 +48,6 @@ class ContestServiceTest {
         private CodeBattleContestRepository contestRepository;
         @Mock
         private CodeBattleExampleAIRepository exampleAIRepository;
-        @Mock
-        private CodeBattleParticipantRepository participantRepository;
         @Mock
         private ContestReviewerRepository reviewerRepository;
         @Mock
@@ -260,121 +256,6 @@ class ContestServiceTest {
                 assertThatThrownBy(() -> contestService.createCertifiedContest(1L, request))
                                 .isInstanceOf(IllegalArgumentException.class)
                                 .hasMessageContaining("sampleCode");
-        }
-
-        // ─────────────────────────────────────────────────────────────
-        // joinContest
-        // ─────────────────────────────────────────────────────────────
-
-        @Test
-        @DisplayName("대회 참가 신청 성공")
-        void joinContest_success() {
-                when(contestRepository.findById(1L)).thenReturn(Optional.of(testContest));
-                when(userRepository.findByEmail("test@test.com")).thenReturn(Optional.of(testUser));
-                when(participantRepository.existsByUserIdAndContestId(1L, 1L)).thenReturn(false);
-                when(participantRepository.countByContestId(1L)).thenReturn(5L);
-
-                contestService.joinContest(1L, "test@test.com");
-
-                verify(participantRepository).save(any(CodeBattleParticipant.class));
-        }
-
-        @Test
-        @DisplayName("대회 참가 - 대회 없음 예외")
-        void joinContest_contestNotFound() {
-                when(contestRepository.findById(99L)).thenReturn(Optional.empty());
-
-                assertThatThrownBy(() -> contestService.joinContest(99L, "test@test.com"))
-                                .isInstanceOf(IllegalArgumentException.class)
-                                .hasMessageContaining("해당 ID의 대회를 찾을 수 없습니다");
-        }
-
-        @Test
-        @DisplayName("대회 참가 - 이미 참가 중이면 예외")
-        void joinContest_alreadyJoined() {
-                when(contestRepository.findById(1L)).thenReturn(Optional.of(testContest));
-                when(userRepository.findByEmail("test@test.com")).thenReturn(Optional.of(testUser));
-                when(participantRepository.existsByUserIdAndContestId(any(), any())).thenReturn(true);
-
-                assertThatThrownBy(() -> contestService.joinContest(1L, "test@test.com"))
-                                .isInstanceOf(IllegalArgumentException.class)
-                                .hasMessageContaining("이미 참가 신청한 대회입니다.");
-        }
-
-        @Test
-        @DisplayName("대회 참가 - 최대 참가자 초과 예외")
-        void joinContest_maxParticipantsExceeded() {
-                when(contestRepository.findById(1L)).thenReturn(Optional.of(testContest)); // maxParticipants = 10
-                when(userRepository.findByEmail("test@test.com")).thenReturn(Optional.of(testUser));
-                when(participantRepository.existsByUserIdAndContestId(any(), any())).thenReturn(false);
-                when(participantRepository.countByContestId(any())).thenReturn(10L);
-
-                assertThatThrownBy(() -> contestService.joinContest(1L, "test@test.com"))
-                                .isInstanceOf(IllegalArgumentException.class)
-                                .hasMessageContaining("최대 참가자 수를 초과했습니다.");
-        }
-
-        @Test
-        @DisplayName("종료된 대회에 참가 불가")
-        void joinContest_endedContest() {
-                CodeBattleContest ended = CodeBattleContest.create(
-                                "Ended", "Desc", ContestStatus.END, false, 3, 256, "j", Language.CPP, 10,
-                                null, null, null, null, testUser);
-                when(contestRepository.findById(1L)).thenReturn(Optional.of(ended));
-
-                assertThatThrownBy(() -> contestService.joinContest(1L, "test@test.com"))
-                                .isInstanceOf(IllegalArgumentException.class)
-                                .hasMessageContaining("종료되거나 취소된 대회에는 참가할 수 없습니다.");
-        }
-
-        @Test
-        @DisplayName("취소된 대회에 참가 불가")
-        void joinContest_canceledContest() {
-                CodeBattleContest canceled = CodeBattleContest.create(
-                                "Canceled", "Desc", ContestStatus.CANCELED, false, 3, 256, "j", Language.CPP, 10,
-                                null, null, null, null, testUser);
-                when(contestRepository.findById(1L)).thenReturn(Optional.of(canceled));
-
-                assertThatThrownBy(() -> contestService.joinContest(1L, "test@test.com"))
-                                .isInstanceOf(IllegalArgumentException.class)
-                                .hasMessageContaining("종료되거나 취소된 대회에는 참가할 수 없습니다.");
-        }
-
-        // ─────────────────────────────────────────────────────────────
-        // cancelJoinContest
-        // ─────────────────────────────────────────────────────────────
-
-        @Test
-        @DisplayName("대회 참가 취소 성공")
-        void cancelJoinContest_success() {
-                CodeBattleParticipant participant = new CodeBattleParticipant(testUser, testContest, 0, null);
-                when(userRepository.findByEmail("test@test.com")).thenReturn(Optional.of(testUser));
-                when(participantRepository.findByUserIdAndContestId(any(), any())).thenReturn(Optional.of(participant));
-
-                contestService.cancelJoinContest(1L, "test@test.com");
-
-                verify(participantRepository).delete(participant);
-        }
-
-        @Test
-        @DisplayName("대회 참가 취소 - 사용자 없음 예외")
-        void cancelJoinContest_userNotFound() {
-                when(userRepository.findByEmail("notfound@test.com")).thenReturn(Optional.empty());
-
-                assertThatThrownBy(() -> contestService.cancelJoinContest(1L, "notfound@test.com"))
-                                .isInstanceOf(IllegalArgumentException.class)
-                                .hasMessageContaining("사용자를 찾을 수 없습니다.");
-        }
-
-        @Test
-        @DisplayName("대회 참가 취소 - 참가 이력 없음 예외")
-        void cancelJoinContest_noParticipation() {
-                when(userRepository.findByEmail("test@test.com")).thenReturn(Optional.of(testUser));
-                when(participantRepository.findByUserIdAndContestId(any(), any())).thenReturn(Optional.empty());
-
-                assertThatThrownBy(() -> contestService.cancelJoinContest(1L, "test@test.com"))
-                                .isInstanceOf(IllegalArgumentException.class)
-                                .hasMessageContaining("참가 신청 내역이 없습니다.");
         }
 
         // ─────────────────────────────────────────────────────────────

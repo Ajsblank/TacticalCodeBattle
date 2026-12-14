@@ -1,6 +1,7 @@
 package com.asap.server.service;
 
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.stereotype.Service;
 
 import com.asap.server.domain.CodeBattleContest;
 import com.asap.server.domain.CodeBattleParticipant;
@@ -14,17 +15,20 @@ import com.asap.server.repository.CodeBattleParticipantRepository;
 import com.asap.server.repository.usersRepository;
 
 import lombok.extern.slf4j.Slf4j;
+import lombok.RequiredArgsConstructor;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
 @Slf4j
+@Service
+@RequiredArgsConstructor
 public class ParticipantService {
-    CodeBattleParticipantRepository participantRepository;
-    CodeBattleContestRepository contestRepository;
-    usersRepository userRepository;
-    CodeService codeService;
-    ProfileService profileService;
+    private final CodeBattleParticipantRepository participantRepository;
+    private final CodeBattleContestRepository contestRepository;
+    private final usersRepository userRepository;
+    private final CodeService codeService;
+    private final ProfileService profileService;
     @Transactional
     public void joinContest(Long contestId, Long userId) {
         CodeBattleContest contest = contestRepository.findById(contestId)
