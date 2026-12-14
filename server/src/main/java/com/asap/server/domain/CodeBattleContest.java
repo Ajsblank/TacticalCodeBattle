@@ -21,6 +21,7 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
@@ -61,7 +62,8 @@ public class CodeBattleContest {
   private ContestStatus status;
 
   @Column(nullable = false)
-  private Boolean certification; // True for certification contest
+  // True for certification contest
+  private Boolean isCertification; 
 
   @Column(columnDefinition = "TEXT", name = "judge_code")
   private String judgeCode;
@@ -96,26 +98,27 @@ public class CodeBattleContest {
   @JoinColumn(name = "creator_id", foreignKey = @ForeignKey(name = "fk_contest_user"))
   private Users creator;
 
-  public static CodeBattleContest create(String title, String description, ContestStatus status, Boolean certification,
+  @Builder
+  public static CodeBattleContest create(String title, String description, ContestStatus status, Boolean isCertification,
       Integer timeLimitSec, Integer memoryLimitMB, String judgeCode, Language judgeLanguage,
       Integer maxParticipants, LocalDateTime startDate, LocalDateTime endDate,
       String visualizationHtml, String soloPlayHtml, Users creator) {
-    CodeBattleContest contest = new CodeBattleContest();
-    contest.title = title;
-    contest.description = description;
-    contest.status = status;
-    contest.certification = certification;
-    contest.timeLimitSec = timeLimitSec;
-    contest.memoryLimitMB = memoryLimitMB;
-    contest.judgeCode = judgeCode;
-    contest.judgeLanguage = judgeLanguage;
-    contest.maxParticipants = maxParticipants;
-    contest.startDate = startDate;
-    contest.endDate = endDate;
-    contest.visualizationHtml = visualizationHtml;
-    contest.soloPlayHtml = soloPlayHtml;
-    contest.creator = creator;
-    return contest;
+      CodeBattleContest contest = new CodeBattleContest();
+      contest.title = title;
+      contest.description = description;
+      contest.status = status;
+      contest.isCertification = isCertification;
+      contest.timeLimitSec = timeLimitSec;
+      contest.memoryLimitMB = memoryLimitMB;
+      contest.judgeCode = judgeCode;
+      contest.judgeLanguage = judgeLanguage;
+      contest.maxParticipants = maxParticipants;
+      contest.startDate = startDate;
+      contest.endDate = endDate;
+      contest.visualizationHtml = visualizationHtml;
+      contest.soloPlayHtml = soloPlayHtml;
+      contest.creator = creator;
+      return contest;
   }
 
   public void updateStatusAndSchedule(ContestStatus status, LocalDateTime startDate, LocalDateTime endDate) {

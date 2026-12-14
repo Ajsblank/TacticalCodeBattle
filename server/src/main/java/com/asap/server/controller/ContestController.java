@@ -43,6 +43,7 @@ import com.asap.server.dto.request.UpdateContestCertifiedRequest;
 import com.asap.server.dto.request.UpdateContestRequest;
 import com.asap.server.dto.request.ValidateContestRequest;
 import com.asap.server.dto.response.CodeBattleMySubmissionResponse;
+import com.asap.server.dto.response.ContestCreateResponse;
 import com.asap.server.dto.response.ContestDetailResponse;
 import com.asap.server.dto.response.ContestListResponse;
 import com.asap.server.dto.response.ContestResponse;
@@ -82,7 +83,6 @@ import lombok.extern.slf4j.Slf4j;
 @RestController
 @RequestMapping("/api/contests")
 @RequiredArgsConstructor
-@Slf4j
 public class ContestController {
 
     private final FullLeagueResultRepository fullLeagueResultRepository;
@@ -99,45 +99,20 @@ public class ContestController {
     private final ProfileRepository profileRepository;
     private final CodeBattleParticipantRepository participantRepository;
 
-    @Operation(summary = "비인증 대회 생성(JSON)", description = "POST /api/contests/create/uncertified application/json")
+    @Operation(summary = "비인증 대회 생성")
     @PostMapping(value = "/create/uncertified", consumes = "application/json")
-    public ResponseEntity<?> createContest(
-            @Valid @RequestBody CreateUncertifiedContestRequest request) {
-        log.info("비인증 대회 경로");
-        try {
-            ContestResponse response = contestService.createUncertifiedContest(request.getCreatorId(), request);
-            return ResponseEntity.created(URI.create("/api/contests/" + response.getId()))
-                    .body(response);
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        } catch (IllegalStateException e) {
-            log.error("비인증 대회 생성 실패", e);
-            return ResponseEntity.internalServerError().body(Map.of("error", e.getMessage()));
-        } catch (Exception e) {
-            log.error("비인증 대회 생성 실패", e);
-            return ResponseEntity.internalServerError().body(Map.of("error", "비인증 대회 생성 중 오류 발생"));
-        }
+    public ResponseEntity<ContestCreateResponse> createContest(
+            @Valid @RequestBody CreateUncertifiedContestRequest request,
+            @AuthenticationPrincipal Long userId) {
+        return ResponseEntity.ok(contestService.createUncertifiedContest(userId, request));
     }
 
-    @Operation(summary = "인증 대회 생성(JSON)", description = "POST /api/contests/create/certified application/json")
+    @Operation(summary = "인증 대회 생성")
     @PostMapping(value = "/create/certified", consumes = "application/json")
-    public ResponseEntity<?> createCertifiedContest(
-            @Valid @RequestBody CreateCertifiedContestRequest request) {
-        log.info("인증 대회 경로");
-
-        try {
-            ContestResponse response = contestService.createCertifiedContest(request.getCreatorId(), request);
-            return ResponseEntity.created(URI.create("/api/contests/" + response.getId()))
-                    .body(response);
-        } catch (IllegalArgumentException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        } catch (IllegalStateException e) {
-            log.error("인증 대회 생성 실패", e);
-            return ResponseEntity.internalServerError().body(Map.of("error", e.getMessage()));
-        } catch (Exception e) {
-            log.error("인증 대회 생성 실패", e);
-            return ResponseEntity.internalServerError().body(Map.of("error", "인증 대회 생성 중 오류 발생"));
-        }
+    public ResponseEntity<ContestResponse> createCertifiedContest(
+            @Valid @RequestBody CreateCertifiedContestRequest request,
+            @AuthenticationPrincipal Long userId) {
+        return ResponseEntity.ok(contestService.createCertifiedContest(request.getCreatorId(), request));
     }
 
     @GetMapping("/list")
@@ -377,12 +352,13 @@ public class ContestController {
                         // participants 추가
                         List<CodeBattleParticipant> participants = participantRepository.findAllByContestId(contestId);
                         response_.put("participants", getNicknameTagMap(
-                                participants.stream().map(CodeBattleParticipant::getUser).map(u -> u.getId()).toList())
-                        );
+                                participants.stream().map(CodeBattleParticipant::getUser).map(u -> u.getId())
+                                        .toList()));
                         response_.put("rounds", latestSession.getCurrentRound());
                         emitter.send(SseEmitter.event().name("init").data(response_));
                     } catch (Exception e) {
-                        log.error("[스위스리그] 종료된 세션 SSE 구독 중 오류 발생. contestId={} sessionNumber={}", contestId, sessionNumber, e);
+                        log.error("[스위스리그] 종료된 세션 SSE 구독 중 오류 발생. contestId={} sessionNumber={}", contestId,
+                                sessionNumber, e);
                         Map<String, Object> emptyResp = new LinkedHashMap<>();
                         emptyResp.put("status", "END");
                         emptyResp.put("total_rounds", 0);
@@ -437,10 +413,10 @@ public class ContestController {
                         .body(Map.of("message", "아직 종료되지 않은 대회입니다."));
             }
             try {
-                String json=null;
+                String json = null;
                 SwissResultResponse response = objectMapper.readValue(json, SwissResultResponse.class);
                 Map<Long, String> nicknameTagMap = getNicknameTagMap(
-                
+
                         response.getFinalStandings().stream().map(SwissResultResponse.StandingDto::getUserId).toList());
                 response.getFinalStandings()
                         .forEach(s -> s.setNicknameTag(nicknameTagMap.getOrDefault(s.getUserId(), "")));
@@ -471,7 +447,7 @@ public class ContestController {
                     .filter(s -> s.getStatus() == ContestStatus.END)
                     .max(Comparator.comparing(ContestSwissSession::getSessionNumber))
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "종료된 세션이 없습니다."));
-            String json=null;
+            String json = null;
             try {
             } catch (Exception e) {
                 // S3 파일 없음 = 종료는 됐지만 아직 집계 중
@@ -519,7 +495,7 @@ public class ContestController {
                         .body(Map.of("message", "아직 종료되지 않은 세션입니다."));
             }
 
-            String json=null;
+            String json = null;
             try {
             } catch (Exception e) {
                 // S3 파일 없음 = 종료는 됐지만 아직 집계 중
@@ -557,7 +533,7 @@ public class ContestController {
             @PathVariable int sessionNumber,
             @PathVariable Long userId) {
         try {
-            String json=null;
+            String json = null;
             try {
             } catch (Exception e) {
                 // S3 파일 없음 = 종료는 됐지만 아직 집계 중

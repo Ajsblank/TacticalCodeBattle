@@ -35,6 +35,7 @@ import com.asap.server.dto.response.ContestListResponse;
 import com.asap.server.dto.response.ContestResponse;
 import com.asap.server.dto.response.ExampleAiResponse;
 import com.asap.server.dto.response.SampleCodeResponse;
+import com.asap.server.dto.response.ContestCreateResponse;
 import com.asap.server.global.type.ContestStatus;
 import com.asap.server.global.type.Language;
 import com.asap.server.repository.CodeBattleContestRepository;
@@ -126,14 +127,12 @@ public class ContestService {
                     + "  return 0;\n"
                     + "}");
 
-    /**
-     * 비인증 대회 생성
-     * POST /api/contests/create/uncertified
-     */
+
+
     @Transactional(rollbackFor = Exception.class)
-    public ContestResponse createUncertifiedContest(
+    public ContestCreateResponse createUncertifiedContest(
             Long creatorId,
-            CreateUncertifiedContestRequest request) throws IOException {
+            CreateUncertifiedContestRequest request) {
 
         // 사용자 조회
         Users creator = userRepository.findById(creatorId)
@@ -141,43 +140,49 @@ public class ContestService {
 
         LocalDateTime now = LocalDateTime.now();
 
-        DatePolicy policy = resolveDatePolicyForCreate(
-                request.getStatus(),
-                request.getStartDate(),
-                request.getEndDate(),
-                now);
-
-        if (!Boolean.FALSE.equals(request.getCertification())) {
-            throw new IllegalArgumentException("비인증 대회는 certification=false 여야 합니다.");
+        if (request.getSampleCodes() == null || request.getSampleCodes().isEmpty())
+            throw new IllegalArgumentException("대회 생성 시 sampleCode가 필요합니다.");
+        if (request.getJudgeCode() == null || request.getJudgeCode().isBlank())
+            throw new IllegalArgumentException("대회 생성 시 judgeCode가 필요합니다.");
+        if (request.getExampleAiCodes() == null || request.getExampleAiCodes().isEmpty()) {
+            throw new IllegalArgumentException("대회 생성 시 exampleAiCodes(1개 이상)가 필요합니다.");
         }
 
-        if (request.getSampleCodes() == null || request.getSampleCodes().isEmpty()
-                || request.getJudgeCode() == null || request.getJudgeCode().isBlank()
-                || request.getExampleAiCodes() == null || request.getExampleAiCodes().isEmpty()) {
-            throw new IllegalArgumentException(
-                    "비인증 대회 생성 시 sampleCode, judgeCode, exampleAiCodes(1개 이상)가 필요합니다. visualizationHtml과 soloPlayHtml은 선택 사항입니다.");
-        }
-
-        CodeBattleContest contest = CodeBattleContest.create(
-                request.getTitle(),
-                request.getDescription(),
-                request.getStatus(),
-                false, // certification = false for uncertified contest
-                request.getTimeLimitSec(),
-                request.getMemoryLimitMb(),
-                request.getJudgeCode(),
-                request.getJudgeLanguage(),
-                request.getMaxParticipants(),
-                policy.startDate(),
-                policy.endDate(),
-                request.getVisualizationHtml(),
-                request.getSoloPlayHtml(),
-                creator);
+        CodeBattleContest contest = CodeBattleContest.builder()
+                .title(request.getTitle())
+                .description(request.getDescription())
+                .status(request.getStatus())
+                .isCertification(false)
+                .timeLimitSec(request.getTimeLimitSec())
+                .memoryLimitMB(request.getMemoryLimitMb())
+                .judgeCode(request.getJudgeCode())
+                .judgeLanguage(request.getJudgeLanguage())
+                .maxParticipants(request.getMaxParticipants())
+                .startDate(request.getStartDate())
+                .endDate(request.getEndDate())
+                .visualizationHtml(request.getVisualizationHtml())
+                .soloPlayHtml(request.getSoloPlayHtml())
+                .creator(creator)
+                .build();
 
         CodeBattleContest savedContest = contestRepository.save(contest);
 
+        CreateCertifiedContestRequest
+        // 검수자 정보 저장
+        List<String> reviewerEmails = request.getReviewerEmails();
+        if (reviewerEmails != null && !reviewerEmails.isEmpty()) {
+            for (String email : reviewerEmails) {
+                if (email != null && !email.trim().isEmpty()) {
+                    ContestReviewer reviewer = ContestReviewer.create(savedContest, email.trim());
+                    reviewerRepository.save(reviewer);
+                }
+            }
+        }
+
         saveExampleAiCodes(savedContest, request.getExampleAiCodes());
         saveSampleCodes(savedContest, request.getSampleCodes());
+
+        // contest Run Service에 이관
         final Long savedContestId = savedContest.getId();
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -192,30 +197,14 @@ public class ContestService {
             contestRun.initSwissContest(savedContestId);
             contestRun.registerContest(savedContest);
         }
-        List<ExampleAiResponse> exampleAiCodes = request.getExampleAiCodes().stream()
-                .map(e -> ExampleAiResponse.builder()
-                        .code(e.getCode())
-                        .description(e.getDescription())
-                        .language(e.getLanguage())
-                        .build())
-                .toList();
-        List<SampleCodeResponse> sampleCodes = request.getSampleCodes().stream()
-                .map(s -> SampleCodeResponse.builder()
-                        .code(s.getCode())
-                        .language(s.getLanguage())
-                        .build())
-                .toList();
-        return ContestResponse.from(savedContest, exampleAiCodes, sampleCodes);
+
+        return new ContestCreateResponse(savedContest.getId());
     }
 
-    /**
-     * 인증 대회 생성
-     * POST /api/contests/create/certified
-     */
     @Transactional(rollbackFor = Exception.class)
-    public ContestResponse createCertifiedContest(
+    public ContestCreateResponse createCertifiedContest(
             Long creatorId,
-            CreateCertifiedContestRequest request) throws IOException {
+            CreateCertifiedContestRequest request) {
 
         // 사용자 조회
         Users creator = userRepository.findById(creatorId)
@@ -239,12 +228,6 @@ public class ContestService {
 
         LocalDateTime now = LocalDateTime.now();
 
-        DatePolicy policy = resolveDatePolicyForCreate(
-                request.getStatus(),
-                request.getStartDate(),
-                request.getEndDate(),
-                now);
-
         CodeBattleContest contest = CodeBattleContest.create(
                 request.getTitle(),
                 request.getDescription(),
@@ -255,24 +238,13 @@ public class ContestService {
                 request.getJudgeCode(),
                 request.getJudgeLanguage(),
                 request.getMaxParticipants(),
-                policy.startDate(),
-                policy.endDate(),
                 request.getVisualizationHtml(),
                 request.getSoloPlayHtml(),
                 creator);
 
         CodeBattleContest savedContest = contestRepository.save(contest);
 
-        // 검수자 정보 저장
-        List<String> reviewerEmails = request.getReviewerEmails();
-        if (reviewerEmails != null && !reviewerEmails.isEmpty()) {
-            for (String email : reviewerEmails) {
-                if (email != null && !email.trim().isEmpty()) {
-                    ContestReviewer reviewer = ContestReviewer.create(savedContest, email.trim());
-                    reviewerRepository.save(reviewer);
-                }
-            }
-        }
+        
 
         saveExampleAiCodes(savedContest, request.getExampleAiCodes());
         saveSampleCodes(savedContest, request.getSampleCodes());
@@ -291,20 +263,8 @@ public class ContestService {
             contestRun.initSwissContest(savedContestId);
             contestRun.registerContest(savedContest);
         }
-        List<ExampleAiResponse> exampleAiCodes = request.getExampleAiCodes().stream()
-                .map(e -> ExampleAiResponse.builder()
-                        .code(e.getCode())
-                        .description(e.getDescription())
-                        .language(e.getLanguage())
-                        .build())
-                .toList();
-        List<SampleCodeResponse> sampleCodes = request.getSampleCodes().stream()
-                .map(s -> SampleCodeResponse.builder()
-                        .code(s.getCode())
-                        .language(s.getLanguage())
-                        .build())
-                .toList();
-        return ContestResponse.from(savedContest, exampleAiCodes, sampleCodes);
+       
+        return new ContestCreateResponse(savedContest.getId());
     }
 
     private void saveExampleAiCodes(CodeBattleContest contest, List<ExampleAiRequest> exampleAiCodes) {
@@ -317,6 +277,9 @@ public class ContestService {
         exampleAIRepository.saveAll(entities);
     }
 
+
+
+    
     private void saveSampleCodes(CodeBattleContest contest, List<SampleCodeRequest> sampleCodes) {
         List<CodeBattleSampleCode> entities = new ArrayList<>();
         Long order = 1L;
@@ -497,69 +460,12 @@ public class ContestService {
                 .orElseThrow(() -> new IllegalArgumentException("해당 ID의 대회를 찾을 수 없습니다: " + contestId));
     }
 
-    private DatePolicy resolveDatePolicyForCreate(
-            ContestStatus status,
-            LocalDateTime startDate,
-            LocalDateTime endDate,
-            LocalDateTime now) {
-
-        if (status == ContestStatus.TEST) {
-            // TEST는 일정 무시
-            return new DatePolicy(null, null);
-        }
-
-        validateDatePair(startDate, endDate);
-        validateStatusByPeriod(status, startDate, endDate, now);
-        return new DatePolicy(startDate, endDate);
-    }
-
     private String trimToNull(String value) {
         if (value == null) {
             return null;
         }
         String trimmed = value.trim();
         return trimmed.isEmpty() ? null : trimmed;
-    }
-
-    private void validateDatePair(LocalDateTime startDate, LocalDateTime endDate) {
-        if (startDate == null || endDate == null) {
-            throw new IllegalArgumentException("TEST 상태가 아니면 시작/종료 날짜는 필수입니다.");
-        }
-        if (!startDate.isBefore(endDate)) {
-            throw new IllegalArgumentException("startDate는 endDate보다 이전이어야 합니다.");
-        }
-    }
-
-    private void validateStatusByPeriod(
-            ContestStatus status,
-            LocalDateTime startDate,
-            LocalDateTime endDate,
-            LocalDateTime now) {
-
-        switch (status) {
-            case PLANNED -> {
-                if (!now.isBefore(startDate)) {
-                    throw new IllegalArgumentException("PLANNED는 대회 시작 전일 때만 가능합니다.");
-                }
-            }
-            case RUNNING, PAUSED -> {
-                boolean inRange = !now.isBefore(startDate) && !now.isAfter(endDate);
-                if (!inRange) {
-                    throw new IllegalArgumentException("RUNNING/PAUSED는 대회 기간 중일 때만 가능합니다.");
-                }
-            }
-            case END -> {
-                if (!now.isAfter(endDate)) {
-                    throw new IllegalArgumentException("END는 대회 종료 후일 때만 가능합니다.");
-                }
-            }
-            case CANCELED -> {
-                // 취소 상태는 기간 제약 없이 허용한다.
-            }
-            case TEST -> {
-                // handled before
-            }
-        }
     }
 
     public void validateContestCodes(Long userId, ValidateContestRequest req) {
@@ -685,9 +591,6 @@ public class ContestService {
         payload.put("timeoutSec", 10);
         redisTemplate.opsForList().leftPush(CODE_BATTLE_TEST_QUEUE_KEY,
                 objectMapper.writeValueAsString(payload));
-    }
-
-    private record DatePolicy(LocalDateTime startDate, LocalDateTime endDate) {
     }
 
     @Transactional(readOnly = true)

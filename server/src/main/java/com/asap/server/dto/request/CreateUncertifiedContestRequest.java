@@ -39,10 +39,6 @@ import lombok.Setter;
 })
 public class CreateUncertifiedContestRequest {
 
-  @NotNull(message = "creatorId는 필수입니다.")
-  @Schema(description = "대회 생성자 ID", example = "1")
-  private Long creatorId;
-
   @NotNull(message = "인증 여부는 필수입니다.")
   @Schema(description = "비인증 대회는 false", example = "false")
   private Boolean certification;
