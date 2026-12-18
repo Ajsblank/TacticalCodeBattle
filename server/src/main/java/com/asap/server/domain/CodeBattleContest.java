@@ -34,7 +34,6 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 public class CodeBattleContest {
-
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;

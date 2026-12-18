@@ -101,7 +101,7 @@ public class ContestRunService {
         continue;
       }
       // 정상 대회 시작 예약
-      registerContest(contest);
+      registerContest(contest.getId());
     }
     log.info("[Scheduler] 초기화 완료. 스케줄된 대회 개수: {}", scheduledTasks.size());
   }
@@ -226,7 +226,7 @@ public class ContestRunService {
   public void upsertContestSchedule(CodeBattleContest contest) {
     log.info("[Scheduler] contestId={} 스케줄 업데이트 시작", contest.getId());
     cancelContestSchedule(contest.getId());
-    registerContest(contest);
+    registerContest(contest.getId());
     log.info("[Scheduler] contestId={} 스케줄 업데이트 완료", contest.getId());
   }
 

@@ -9,7 +9,11 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.asap.server.domain.CodeBattleContest;
 import com.asap.server.domain.CodeBattleMatch;
@@ -28,11 +32,12 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
-import org.springframework.transaction.annotation.Transactional;
+import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
+@Service
 @Component
 @RequiredArgsConstructor
 public class FullLeagueService {
@@ -330,7 +335,7 @@ public class FullLeagueService {
     }
 
     @Transactional(readOnly = true)
-    public FinalResultResponse getFinalResult(Long contestId) {
+    public FinalResultResponse getFullLeagueResult(Long contestId) {
         CodeBattleContest contest = contestRepository.findById(contestId)
                 .orElseThrow(() -> new IllegalArgumentException("해당 ID의 대회를 찾을 수 없습니다: " + contestId));
 
@@ -354,5 +359,16 @@ public class FullLeagueService {
                 .collect(Collectors.toMap(
                         p -> p.getUser().getId(),
                         p -> p.getNickname() + "-" + String.format("%04d", p.getTag())));
+    }
+
+    @Transactional(readOnly = true)
+    public String getContestMatchLog(
+            Long contestId, Long matchId) {
+        CodeBattleMatch match = matchRepository.findById(matchId)
+                .orElseThrow(() -> new EntityNotFoundException("매치가 존재하지 않습니다 : " + matchId));
+        if (!match.getContest().getId().equals(contestId)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "요청한 매치가 해당 대회에 존재하지 않습니다.");
+        }
+        return match.getLog();
     }
 }

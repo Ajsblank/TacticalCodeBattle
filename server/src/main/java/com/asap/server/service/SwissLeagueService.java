@@ -1,6 +1,7 @@
 package com.asap.server.service;
 
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -12,8 +13,13 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.server.ResponseStatusException;
 
 import com.asap.server.domain.CodeBattleContest;
 import com.asap.server.domain.CodeBattleParticipant;
@@ -25,6 +31,9 @@ import com.asap.server.domain.ContestSwissSession;
 import com.asap.server.domain.Profile;
 import com.asap.server.dto.response.CodeBattleMatchResult;
 import com.asap.server.dto.response.ContestSessionListResponse;
+import com.asap.server.dto.response.SwissLeaderBoardResponse;
+import com.asap.server.dto.response.SwissMiddleRankResponse;
+import com.asap.server.dto.response.SwissResultResponse;
 import com.asap.server.global.type.ContestStatus;
 import com.asap.server.global.type.MatchStatus;
 import com.asap.server.global.type.ResultType;
@@ -53,6 +62,8 @@ public class SwissLeagueService {
   private final ContestSwissRoundRepository swissRoundRepository;
   private final ContestSwissMatchRepository swissMatchRepository;
   private final ContestSwissSessionRepository sessionRepository;
+  private final ContestRunService contestRunService;
+  private final CommonService commonService;
   private final ObjectMapper objectMapper;
 
   private final StringRedisTemplate redisTemplate;
@@ -652,7 +663,7 @@ public class SwissLeagueService {
 
     List<ContestSwissRound> rounds = swissRoundRepository.findBySessionId(sessionId);
     rounds.sort(Comparator.comparing(ContestSwissRound::getRoundNumber));
-    
+
     String totalStr = redisTemplate.opsForValue().get("swiss:session:" + sessionId + totalKey);
     int totalRounds = (totalStr != null) ? Integer.parseInt(totalStr) : rounds.size();
 
@@ -712,20 +723,204 @@ public class SwissLeagueService {
     return map;
   }
 
-    @Transactional
-    public List<ContestSessionListResponse> getSessionList(Long contestId) {
-        return sessionRepository.findByContestId(contestId)
-                .stream()
-                .filter(s -> s.getSessionNumber() != null)
-                .collect(Collectors.toMap(
-                        ContestSwissSession::getSessionNumber,
-                        s -> s,
-                        (a, b) -> b.getId() > a.getId() ? b : a))
-                .values()
-                .stream()
-                .sorted(Comparator.comparing(ContestSwissSession::getSessionNumber))
-                .map(ContestSessionListResponse::from)
-                .collect(Collectors.toList());
+  @Transactional
+  public List<ContestSessionListResponse> getSessionList(Long contestId) {
+    return sessionRepository.findByContestId(contestId)
+        .stream()
+        .filter(s -> s.getSessionNumber() != null)
+        .collect(Collectors.toMap(
+            ContestSwissSession::getSessionNumber,
+            s -> s,
+            (a, b) -> b.getId() > a.getId() ? b : a))
+        .values()
+        .stream()
+        .sorted(Comparator.comparing(ContestSwissSession::getSessionNumber))
+        .map(ContestSessionListResponse::from)
+        .collect(Collectors.toList());
+  }
+
+  public ResponseEntity<?> getSessionResult(Long contestId,
+      int sessionNumber) {
+    ContestSwissSession session = sessionRepository
+        .findTopByContestIdAndSessionNumberOrderByIdDesc(contestId, sessionNumber)
+        .orElseThrow(() -> new ResponseStatusException(
+            HttpStatus.NOT_FOUND,
+            "세션을 찾을 수 없습니다."));
+
+    if (session.getStatus() != ContestStatus.END) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST,
+          "아직 종료되지 않은 세션입니다.");
+    }
+    try {
+      String json = null;
+      SwissResultResponse response = objectMapper.readValue(json, SwissResultResponse.class);
+      Map<Long, String> nicknameTagMap = commonService.getNicknameTagMap(
+
+          response.getFinalStandings().stream().map(SwissResultResponse.StandingDto::getUserId).toList());
+      response.getFinalStandings()
+          .forEach(s -> s.setNicknameTag(nicknameTagMap.getOrDefault(s.getUserId(), "")));
+
+      return ResponseEntity.ok(response);
+    } catch (JsonProcessingException e) {
+      log.error("[스위스리그] JSON 파싱 실패. key={}", e);
+      throw new ResponseStatusException(
+          HttpStatus.INTERNAL_SERVER_ERROR,
+          "결과 데이터 파싱 중 오류가 발생했습니다.");
+    }
+  }
+
+  // 수정 필요
+  public ResponseEntity<?> getSessionLeaderBoard(Long contestId, int sessionNumber) {
+    if (sessionNumber == 0) {
+      ContestSwissSession session = sessionRepository.findByContestId(contestId)
+          .stream()
+          .filter(s -> s.getSessionNumber() != null)
+          .filter(s -> s.getStatus() == ContestStatus.END)
+          .max(Comparator.comparing(ContestSwissSession::getSessionNumber))
+          .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "종료된 세션이 없습니다."));
+      String json = null;
+    } else {
+      ContestSwissSession session = sessionRepository.findByContestIdAndSessionNumber(contestId, sessionNumber)
+          .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "세션을 찾을 수 없습니다."));
+    }
+    String json = null;
+    try {
+      SwissLeaderBoardResponse response = objectMapper.readValue(json, SwissLeaderBoardResponse.class);
+      Map<Long, String> nicknameTagMap = commonService.getNicknameTagMap(
+          response.getFinalStandings().stream().map(SwissLeaderBoardResponse.StandingDto::getUserId)
+              .toList());
+      response.getFinalStandings()
+          .forEach(s -> s.setNicknameTag(nicknameTagMap.getOrDefault(s.getUserId(), "")));
+      return ResponseEntity.ok(response);
+    } catch (JsonProcessingException e) {
+      log.error("[스위스리그] JSON 파싱 실패. key={}", e);
+      return ResponseEntity.internalServerError()
+          .body(Map.of("message", "결과 데이터 파싱 중 오류가 발생했습니다."));
     }
 
+  }
+
+  // 수정 필요
+  public List<SwissMiddleRankResponse.MatchDto> getMiddleRanking(Long contestId, int sessionNumber,
+      Long userId) {
+    String json = null;
+    try {
+      SwissResultResponse full = objectMapper.readValue(json, SwissResultResponse.class);
+      List<SwissMiddleRankResponse.MatchDto> myMatches = full.getRounds().stream()
+          .flatMap(round -> round.getMatches().stream()
+              .filter(m -> userId.equals(m.getUser1Id()) || userId.equals(m.getUser2Id()))
+              .map(m -> SwissMiddleRankResponse.MatchDto.builder()
+                  .matchId(m.getMatchId())
+                  .roundNumber(round.getRoundNumber())
+                  .user1Id(m.getUser1Id())
+                  .user2Id(m.getUser2Id())
+                  .winner(m.getWinner())
+                  .result(m.getResult())
+                  .build()))
+          .collect(Collectors.toList());
+      return myMatches;
+    } catch (JsonProcessingException e) {
+      log.error("[스위스리그] JSON 파싱 실패. key={}", e);
+      throw new ResponseStatusException(
+          HttpStatus.INTERNAL_SERVER_ERROR,
+          "결과 데이터 파싱 중 오류가 발생했습니다.");
+    }
+  }
+
+  public String getSwissMatchLog(Long contestId, Long matchId) {
+
+    ContestSwissMatch match = swissMatchRepository.findById(matchId)
+        .orElseThrow(() -> new EntityNotFoundException("매치가 존재하지 않습니다 : " + matchId));
+    if (!match.getRound().getSession().getContest().getId().equals(contestId)) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "요청한 매치가 해당 대회에 존재하지 않습니다.");
+    }
+    return match.getLog();
+  }
+
+  public Map<String, Object> createSwissSession(Long contestId, List<LocalDateTime> scheduledTimes) {
+
+    CodeBattleContest contest = contestRepository.findById(contestId)
+        .orElseThrow(() -> new EntityNotFoundException("대회를 찾을 수 없습니다 : " + contestId));
+    if (contest.getStatus() == ContestStatus.CANCELED || contest.getStatus() == ContestStatus.END) {
+      throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "종료되거나 취소된 대회는 세션을 예약할 수 없습니다. contestId=" + contestId);
+    }
+    LocalDateTime now = LocalDateTime.now(ZoneId.of("Asia/Seoul"));
+    List<ContestSwissSession> sessions = new ArrayList<>();
+    List<LocalDateTime> sorted = scheduledTimes.stream()
+        .sorted()
+        .toList();
+    for (LocalDateTime time : sorted) {
+      if (!time.isAfter(now)) {
+        log.info("[스위스 리그 예약] 현재 시각 이전 세션 스킵. contestId={}, scheduledAt={}", contestId, time);
+        continue;
+      }
+      ContestSwissSession session = new ContestSwissSession();
+      session.setContest(contest);
+      session.setScheduledAt(time);
+      session.setStatus(ContestStatus.PLANNED);
+      sessions.add(session);
+    }
+    sessionRepository.saveAll(sessions);
+    List<ContestSwissSession> allSessions = sessionRepository.findByContestId(contestId);
+    // RUNNING·END 세션의 sessionNumber는 히스토리/S3 키/SSE 구독에 연결되므로 절대 변경 금지.
+    // PLANNED 세션만 scheduledAt 순으로 재번호 부여 (잠긴 번호 다음부터 시작).
+    int maxLockedNumber = allSessions.stream()
+        .filter(s -> s.getStatus() != ContestStatus.PLANNED)
+        .mapToInt(s -> s.getSessionNumber() != null ? s.getSessionNumber() : 0)
+        .max()
+        .orElse(0);
+    List<ContestSwissSession> plannedSessions = allSessions.stream()
+        .filter(s -> s.getStatus() == ContestStatus.PLANNED)
+        .sorted(Comparator.comparing(ContestSwissSession::getScheduledAt))
+        .collect(Collectors.toList());
+    int nextNumber = maxLockedNumber + 1;
+    for (ContestSwissSession s : plannedSessions) {
+      s.setSessionNumber(nextNumber++);
+    }
+    sessionRepository.saveAll(plannedSessions);
+    for (ContestSwissSession session : sessions) {
+      contestRunService.registSwissContest(contest, session);
+      log.info("[스위스 리그 예약] contestId={}, sessionId={}, 시작 시간={}", contestId, session.getId(),
+          session.getScheduledAt());
+    }
+    return Map.of("scheduledSessions", sessions);
+  }
+
+  public String runSwissSession(Long contestId,
+      int sessionNumber) {
+    ContestSwissSession session = sessionRepository
+        .findTopByContestIdAndSessionNumberOrderByIdDesc(contestId, sessionNumber)
+        .orElseThrow(() -> new EntityNotFoundException(
+            "세션을 찾을 수 없습니다. contestId=" + contestId + ", sessionNumber=" + sessionNumber));
+
+    generateSwissSession(contestId, session.getId());
+
+    return "스위스 세션 " + sessionNumber + " 실행 완료. sessionId=" + session.getId();
+  }
+
+  public String testSwissRoundAggregate(Long contestId,
+      Long roundId) {
+    try {
+      aggregateSwissRound(roundId);
+      return "라운드 " + roundId + " 집계 완료";
+    } catch (Exception e) {
+      log.error("[스위스 라운드 집계 테스트] 예외 발생", e);
+      throw new RuntimeException(e.getClass().getSimpleName() + ": " + e.getMessage(), e);
+    }
+  }
+
+  public String testSwissSessionAggregate(
+      Long contestId, int sessionNumber) {
+    ContestSwissSession session = sessionRepository
+        .findByContestIdAndSessionNumber(contestId, sessionNumber)
+        .orElseThrow(() -> new IllegalArgumentException("세션 없음"));
+    try {
+      aggregateSwissSession(session.getId());
+      return "세션 " + session.getId() + " 집계 완료";
+    } catch (Exception e) {
+      log.error("[스위스 세션 집계 테스트] 예외 발생", e);
+      throw new RuntimeException(e.getClass().getSimpleName() + ": " + e.getMessage(), e);
+    }
+  }
 }

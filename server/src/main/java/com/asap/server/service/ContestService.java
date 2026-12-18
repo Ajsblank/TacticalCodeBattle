@@ -1,6 +1,5 @@
 package com.asap.server.service;
 
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -8,8 +7,6 @@ import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -20,8 +17,6 @@ import com.asap.server.domain.CodeBattleExampleAI;
 import com.asap.server.domain.CodeBattleMatch;
 import com.asap.server.domain.CodeBattleSampleCode;
 import com.asap.server.domain.ContestReviewer;
-import com.asap.server.domain.ContestSwissSession;
-import com.asap.server.domain.FullLeagueResult;
 import com.asap.server.domain.Users;
 import com.asap.server.dto.request.ContestCreateRequest;
 import com.asap.server.dto.request.CreateCertifiedContestRequest;
@@ -36,9 +31,7 @@ import com.asap.server.dto.response.ContestCreateResponse;
 import com.asap.server.dto.response.ContestDetailAdminResponse;
 import com.asap.server.dto.response.ContestDetailResponse;
 import com.asap.server.dto.response.ContestListResponse;
-import com.asap.server.dto.response.ContestSessionListResponse;
 import com.asap.server.dto.response.ExampleAiResponse;
-import com.asap.server.dto.response.FinalResultResponse;
 import com.asap.server.dto.response.SampleCodeResponse;
 import com.asap.server.global.type.ContestStatus;
 import com.asap.server.global.type.Language;
@@ -47,9 +40,6 @@ import com.asap.server.repository.CodeBattleExampleAIRepository;
 import com.asap.server.repository.CodeBattleMatchRepository;
 import com.asap.server.repository.CodeBattleSampleCodeRepository;
 import com.asap.server.repository.ContestReviewerRepository;
-import com.asap.server.repository.ContestSwissSessionRepository;
-import com.asap.server.repository.FullLeagueResultRepository;
-import com.asap.server.repository.ProfileRepository;
 import com.asap.server.repository.usersRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -73,9 +63,6 @@ public class ContestService {
     private final CodeBattleSampleCodeRepository sampleCodeRepository;
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
-    private final FullLeagueResultRepository fullLeagueResultRepository;
-    private final ProfileRepository profileRepository;
-    private final ContestSwissSessionRepository sessionRepository;
 
     private static final String CODE_BATTLE_TEST_QUEUE_KEY = "code_battle_test_queue";
 
@@ -325,15 +312,15 @@ public class ContestService {
         String probeTypesKey = "validate:" + userId + ":probe_types";
         String queuedJobsKey = "validate:" + userId + ":queued_jobs"; // Phase 2 대기 잡 목록
 
-        if (Boolean.TRUE.equals(redisTemplate.hasKey(pendingKey))) {
+        if (Boolean.TRUE.equals(redisTemplate.hasKey(pendingKey)))
             throw new IllegalStateException("이미 진행 중인 검증 요청이 있습니다. 완료 후 다시 시도해주세요.");
-        }
 
         SampleCodeRequest skeleton = req.getSampleCodes().get(0);
         Language sampleLang = skeleton.getLanguage();
         String skeletonLang = sampleLang.name().toLowerCase();
         List<ExampleAiRequest> aiCodes = req.getExampleAiCodes();
 
+        // 기존 Redis 키 삭제 (이전 검증 요청 데이터 초기화)
         redisTemplate.delete(labelsKey);
         redisTemplate.delete(resultsKey);
         redisTemplate.delete(probeTypesKey);
@@ -410,14 +397,6 @@ public class ContestService {
         }
 
         log.info("[검증] userId={} Phase 1: judge smoke test 제출", userId);
-
-        // } catch (IllegalStateException e) {
-        //     return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", e.getMessage()));
-        // } catch (IllegalArgumentException e) {
-        //     return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        // } catch (Exception e) {
-        //     return ResponseEntity.internalServerError().body(Map.of("error", "검증 요청 중 오류 발생"));
-        // }
     }
 
     /** job JSON 직렬화만 수행 (큐에 넣지 않음) */
@@ -482,46 +461,7 @@ public class ContestService {
         log.info("대회 ID = {} 삭제 완료 삭제 유저 = {}", contest.getId(), userId);
     }
 
-    @Transactional(readOnly = true)
-    public FinalResultResponse getFinalResult(Long contestId) {
-        CodeBattleContest contest = getContestById(contestId);
+  
 
-        if (contest.getStatus() != ContestStatus.END)
-            throw new IllegalArgumentException("아직 종료되지 않은 대회입니다.");
-
-        // 결과 조회
-        Map<String, Object> result = fullLeagueResultRepository.findByContestId(contestId)
-                .map(FullLeagueResult::getResult)
-                .orElseThrow(() -> new IllegalArgumentException("풀리그 결과가 없습니다. contestId=" + contestId));
-        FinalResultResponse response = objectMapper.convertValue(result, FinalResultResponse.class);
-        Map<Long, String> nicknameTagMap = getNicknameTagMap(
-                response.getFinalStandings().stream().map(FinalResultResponse.StandingDto::getUserId).toList());
-        response.getFinalStandings()
-                .forEach(s -> s.setNicknameTag(nicknameTagMap.getOrDefault(s.getUserId(), "")));
-        return response;
-    }
-
-    @Transactional
-    public List<ContestSessionListResponse> getSessionList(Long contestId) {
-        return sessionRepository.findByContestId(contestId)
-                .stream()
-                .filter(s -> s.getSessionNumber() != null)
-                .collect(Collectors.toMap(
-                        ContestSwissSession::getSessionNumber,
-                        s -> s,
-                        (a, b) -> b.getId() > a.getId() ? b : a))
-                .values()
-                .stream()
-                .sorted(Comparator.comparing(ContestSwissSession::getSessionNumber))
-                .map(ContestSessionListResponse::from)
-                .collect(Collectors.toList());
-    }
-
-    private Map<Long, String> getNicknameTagMap(List<Long> userIds) {
-        return profileRepository.findByUserIdIn(userIds).stream()
-                .collect(Collectors.toMap(
-                        p -> p.getUser().getId(),
-                        p -> p.getNickname() + "-" + String.format("%04d", p.getTag())));
-    }
 
 }

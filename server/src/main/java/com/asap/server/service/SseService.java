@@ -3,23 +3,38 @@ package com.asap.server.service;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Deque;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.CopyOnWriteArrayList;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import com.asap.server.domain.CodeBattleParticipant;
+import com.asap.server.domain.ContestSwissSession;
+import com.asap.server.repository.CodeBattleParticipantRepository;
+import com.asap.server.repository.ContestSwissSessionRepository;
+import com.asap.server.repository.ProfileRepository;
+
+import jakarta.servlet.http.HttpServletResponse;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @Service
+@RequiredArgsConstructor
 public class SseService {
     private record PendingEvent(Object data, String eventName) {
     }
@@ -36,6 +51,11 @@ public class SseService {
     private final Map<String, Object> sessionStates = new ConcurrentHashMap<>();
     // 현재는 sse 풀 하나만 생성
     private final ScheduledExecutorService heartbeatScheduler = Executors.newScheduledThreadPool(1);
+    private final ContestSwissSessionRepository sessionRepository;
+    private final SwissLeagueService swissService;
+    private final CodeBattleParticipantRepository participantRepository;
+    private final ProfileRepository profileRepository;
+    private final CommonService commonService;
 
     public SseEmitter subscribe(Long userId) {
         log.info("[SSE 연결 요청] userId={}", userId);
@@ -323,4 +343,94 @@ public class SseService {
             return (Map<String, Object>) state;
         return null;
     }
+
+    public SseEmitter subscribeSession(Long contestId, int sessionNumber,
+            HttpServletResponse response) {
+
+        ContestSwissSession session = sessionRepository
+                .findTopByContestIdAndSessionNumberOrderByIdDesc(contestId, sessionNumber)
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "세션을 찾을 수 없습니다."));
+
+        log.info("[SSE 세션 구독 요청] contestId={} sessionNumber={} sessionId={} status={}",
+                contestId, sessionNumber, session.getId(), session.getStatus());
+        // nginx sse 버퍼링 방지
+        response.setHeader("Cache-Control", "no-cache");
+        // 브라우저 캐시 방지
+        response.setHeader("X-Accel-Buffering", "no");
+        return switch (session.getStatus()) {
+            case RUNNING -> {
+                // 캐시 없으면 DB에서 복원
+                if (getSessionState(contestId, session.getId()) == null) {
+                    swissService.restoreSessionState(contestId, session.getId());
+                }
+                log.info("[SSE 세션 구독] contestId={} sessionNumber={} sessionId={}",
+                        contestId, sessionNumber, session.getId());
+                yield subscribeSession(contestId, sessionNumber, response);
+            }
+            case END -> {
+                // 종료된 세션: DB에서 최종 결과를 가져와 단발성 SSE로 전달 후 즉시 close
+                SseEmitter emitter = new SseEmitter(0L);
+                try {
+                    try {
+                        ContestSwissSession latestSession = sessionRepository
+                                .findTopByContestIdAndSessionNumberOrderByIdDesc(contestId, sessionNumber)
+                                .orElseThrow(() -> new ResponseStatusException(
+                                        HttpStatus.NOT_FOUND,
+                                        "세션을 찾을 수 없습니다."));
+                        // DTO에 없는 필드를 Map으로 보완
+                        Map<String, Object> response_ = new LinkedHashMap<>();
+                        response_.put("session_number", latestSession.getSessionNumber());
+                        response_.put("status", latestSession.getStatus().name());
+                        response_.put("total_rounds", latestSession.getTotalRounds());
+                        // participants 추가
+                        List<CodeBattleParticipant> participants = participantRepository.findAllByContestId(contestId);
+                        response_.put("participants", commonService.getNicknameTagMap(
+                                participants.stream().map(CodeBattleParticipant::getUser).map(u -> u.getId())
+                                        .toList()));
+                        response_.put("rounds", latestSession.getCurrentRound());
+                        emitter.send(SseEmitter.event().name("init").data(response_));
+                    } catch (Exception e) {
+                        log.error("[스위스리그] 종료된 세션 SSE 구독 중 오류 발생. contestId={} sessionNumber={}", contestId,
+                                sessionNumber, e);
+                        Map<String, Object> emptyResp = new LinkedHashMap<>();
+                        emptyResp.put("status", "END");
+                        emptyResp.put("total_rounds", 0);
+                        emptyResp.put("participants", Map.of());
+                        emptyResp.put("rounds", List.of());
+                        emptyResp.put("message", "아직 집계 중이거나 데이터가 존재하지 않습니다.");
+                        emitter.send(SseEmitter.event().name("init").data(emptyResp));
+                    }
+                    emitter.complete();
+                } catch (IOException e) {
+                    emitter.completeWithError(e);
+                }
+                yield emitter;
+            }
+            case PLANNED -> {
+                // 시작 전 세션: 캐싱된 상태가 있으면 사용, 없으면 WAITING 응답
+                Object initData = getSessionState(contestId, session.getId());
+                if (initData == null) {
+                    initData = Map.of(
+                            "sessionNumber", sessionNumber,
+                            "status", "PLANNED",
+                            "total_rounds", 0,
+                            "rounds", List.of());
+                }
+                SseEmitter emitter = new SseEmitter(0L);
+                try {
+                    emitter.send(SseEmitter.event().name("init").data(initData));
+                    emitter.complete();
+                } catch (IOException e) {
+                    emitter.completeWithError(e);
+                }
+                yield emitter;
+            }
+            default -> throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "지원하지 않는 세션 상태: " + session.getStatus());
+        };
+    }
+
+    
 }
