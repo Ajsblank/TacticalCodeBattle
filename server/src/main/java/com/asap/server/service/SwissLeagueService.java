@@ -14,11 +14,8 @@ import java.util.stream.Collectors;
 
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 
 import com.asap.server.domain.CodeBattleContest;
@@ -45,7 +42,6 @@ import com.asap.server.repository.ContestSwissRoundRepository;
 import com.asap.server.repository.ContestSwissSessionRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -65,6 +61,7 @@ public class SwissLeagueService {
   private final ContestRunService contestRunService;
   private final CommonService commonService;
   private final ObjectMapper objectMapper;
+  private final LeagueService leagueService;
 
   private final StringRedisTemplate redisTemplate;
   private static final String CODE_BATTLE_SWISS_LEAGUE_QUEUE_KEY = "code_battle_swiss_league_queue";
@@ -89,10 +86,10 @@ public class SwissLeagueService {
         log.info("[스위스리그] contestId={} 대회가 RUNNING 상태가 아니므로 세션 {} 스킵. 현재={}",
             contestId, sessionNumber, contest.getStatus());
         // 비정상 종료
-        session.setStatus(ContestStatus.END);
+        session.setStatus(ContestStatus.ENDED);
         return;
       }
-      if (session.getStatus() == ContestStatus.END) {
+      if (session.getStatus() == ContestStatus.ENDED) {
         log.info("이미 종료된 세션이므로 스킵합니다.");
         return;
       }
@@ -140,7 +137,7 @@ public class SwissLeagueService {
 
       // 참가자(제출 포함) 없음 예외 종료 처리
       if (participants.isEmpty()) {
-        session.setStatus(ContestStatus.END);
+        session.setStatus(ContestStatus.ENDED);
         session.setFinishedAt(LocalDateTime.now());
         swissSessionRepository.save(session);
         log.warn("[스위스리그] contestId={} session={} 현재 정상 제출이 없으므로 세션이 종료됩니다.",
@@ -259,14 +256,14 @@ public class SwissLeagueService {
       sseService.addMatch(contest.getId(), session.getId(), roundNumber, matchInfo);
 
       try {
-        enqueueSwissMatchToGradingQueue(
+        leagueService.enqueueMatchToGradingQueue(
             savedMatch.getId(),
             contest,
             p1.getSubmission(),
             p2.getSubmission(),
             p1.getSubmission().getCode(),
             p2.getSubmission().getCode(),
-            0);
+            0,"스위스리그", CODE_BATTLE_SWISS_LEAGUE_QUEUE_KEY);
         redisTemplate.opsForList().leftPush(swissRound + round.getId() + matchKey, String.valueOf(savedMatch.getId()));
         matchCount++;
       } catch (Exception e) {
@@ -302,37 +299,6 @@ public class SwissLeagueService {
       log.info("[스위스리그] roundId={} userId={} 부전승 처리", round.getId(), bye.getUser().getId());
     }
     log.info("[스위스리그] roundId={} round={} 매치 {}/{}개 생성 완료", round.getId(), roundNumber, matchCount, matchsPerRound);
-  }
-
-  private void enqueueSwissMatchToGradingQueue(
-      Long matchId,
-      CodeBattleContest contest,
-      CodeBattleSubmission s1,
-      CodeBattleSubmission s2,
-      String player1Code,
-      String player2Code,
-      int aiOrder) throws Exception {
-
-    String judgeCode = contest.getJudgeCode();
-
-    ObjectNode rootNode = objectMapper.createObjectNode();
-    rootNode.put("submissionId", matchId);
-    rootNode.put("timeLimitSec", contest.getTimeLimitSec());
-    rootNode.put("memoryLimitMb", contest.getMemoryLimitMB());
-    rootNode.put("aiOrder", aiOrder);
-    ObjectNode codesNode = rootNode.putObject("codes");
-    codesNode.put("judge", judgeCode);
-    codesNode.put("player1", player1Code);
-    codesNode.put("player2", player2Code);
-    ObjectNode languagesNode = rootNode.putObject("languages");
-    languagesNode.put("judge", contest.getJudgeLanguage().name().toLowerCase());
-    languagesNode.put("player1", s1.getLanguage().name().toLowerCase());
-    languagesNode.put("player2", s2.getLanguage().name().toLowerCase());
-
-    String payload = objectMapper.writeValueAsString(rootNode);
-    Long queueSize = redisTemplate.opsForList().leftPush(CODE_BATTLE_SWISS_LEAGUE_QUEUE_KEY, payload);
-
-    log.info("[스위스리그] 큐 적재 완료. matchId={}, queueSize={}", matchId, queueSize);
   }
 
   @Transactional
@@ -577,7 +543,7 @@ public class SwissLeagueService {
 
       // 세션 완료 처리
       session.setFinishedAt(LocalDateTime.now());
-      session.setStatus(ContestStatus.END);
+      session.setStatus(ContestStatus.ENDED);
       swissSessionRepository.save(session);
 
       // 세션 status END 갱신, 전송 후 메모리 정리
@@ -739,7 +705,7 @@ public class SwissLeagueService {
         .collect(Collectors.toList());
   }
 
-  public ResponseEntity<?> getSessionResult(Long contestId,
+  public SwissResultResponse getSessionResult(Long contestId,
       int sessionNumber) {
     ContestSwissSession session = sessionRepository
         .findTopByContestIdAndSessionNumberOrderByIdDesc(contestId, sessionNumber)
@@ -747,7 +713,7 @@ public class SwissLeagueService {
             HttpStatus.NOT_FOUND,
             "세션을 찾을 수 없습니다."));
 
-    if (session.getStatus() != ContestStatus.END) {
+    if (session.getStatus() != ContestStatus.ENDED) {
       throw new ResponseStatusException(
           HttpStatus.BAD_REQUEST,
           "아직 종료되지 않은 세션입니다.");
@@ -761,7 +727,7 @@ public class SwissLeagueService {
       response.getFinalStandings()
           .forEach(s -> s.setNicknameTag(nicknameTagMap.getOrDefault(s.getUserId(), "")));
 
-      return ResponseEntity.ok(response);
+      return response;
     } catch (JsonProcessingException e) {
       log.error("[스위스리그] JSON 파싱 실패. key={}", e);
       throw new ResponseStatusException(
@@ -771,12 +737,12 @@ public class SwissLeagueService {
   }
 
   // 수정 필요
-  public ResponseEntity<?> getSessionLeaderBoard(Long contestId, int sessionNumber) {
+  public SwissLeaderBoardResponse getSessionLeaderBoard(Long contestId, int sessionNumber) {
     if (sessionNumber == 0) {
       ContestSwissSession session = sessionRepository.findByContestId(contestId)
           .stream()
           .filter(s -> s.getSessionNumber() != null)
-          .filter(s -> s.getStatus() == ContestStatus.END)
+          .filter(s -> s.getStatus() == ContestStatus.ENDED)
           .max(Comparator.comparing(ContestSwissSession::getSessionNumber))
           .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "종료된 세션이 없습니다."));
       String json = null;
@@ -792,13 +758,13 @@ public class SwissLeagueService {
               .toList());
       response.getFinalStandings()
           .forEach(s -> s.setNicknameTag(nicknameTagMap.getOrDefault(s.getUserId(), "")));
-      return ResponseEntity.ok(response);
+      return response;
     } catch (JsonProcessingException e) {
       log.error("[스위스리그] JSON 파싱 실패. key={}", e);
-      return ResponseEntity.internalServerError()
-          .body(Map.of("message", "결과 데이터 파싱 중 오류가 발생했습니다."));
+      throw new ResponseStatusException(
+          HttpStatus.INTERNAL_SERVER_ERROR,
+          "결과 데이터 파싱 중 오류가 발생했습니다.");
     }
-
   }
 
   // 수정 필요
@@ -838,11 +804,11 @@ public class SwissLeagueService {
     return match.getLog();
   }
 
-  public Map<String, Object> createSwissSession(Long contestId, List<LocalDateTime> scheduledTimes) {
+  public Map<String, List<ContestSwissSession>> createSwissSession(Long contestId, List<LocalDateTime> scheduledTimes) {
 
     CodeBattleContest contest = contestRepository.findById(contestId)
         .orElseThrow(() -> new EntityNotFoundException("대회를 찾을 수 없습니다 : " + contestId));
-    if (contest.getStatus() == ContestStatus.CANCELED || contest.getStatus() == ContestStatus.END) {
+    if (contest.getStatus() == ContestStatus.CANCELED || contest.getStatus() == ContestStatus.ENDED) {
       throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "종료되거나 취소된 대회는 세션을 예약할 수 없습니다. contestId=" + contestId);
     }
     LocalDateTime now = LocalDateTime.now(ZoneId.of("Asia/Seoul"));

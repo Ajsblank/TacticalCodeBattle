@@ -59,7 +59,7 @@ public class ContestRunService {
     log.info("[Scheduler] 전체 대회 개수: {}", contests.size());
     LocalDateTime now = LocalDateTime.now(ZoneId.of("Asia/Seoul"));
     for (CodeBattleContest contest : contests) {
-      if (contest.getStatus() == ContestStatus.END || contest.getStatus() == ContestStatus.CANCELED) {
+      if (contest.getStatus() == ContestStatus.ENDED || contest.getStatus() == ContestStatus.CANCELED) {
         log.debug("종료/취소된 대회 이므로 스킵 contestId={}", contest.getId());
         continue;
       }
@@ -176,7 +176,7 @@ public class ContestRunService {
     LocalDateTime now = LocalDateTime.now(ZoneId.of("Asia/Seoul"));
     Long sessionId = session.getId();
     // 종료 세션 즉시 스킵
-    if (session.getStatus() == ContestStatus.END) {
+    if (session.getStatus() == ContestStatus.ENDED) {
       log.info("종료된 세션 스킵 세션 ID = {}", sessionId);
       return;
     }
@@ -297,7 +297,7 @@ public class ContestRunService {
             submissionCount, ContestStatus.CANCELED);
         return;
       }
-      contest.setStatus(ContestStatus.END);
+      contest.setStatus(ContestStatus.ENDED);
       contestRepository.save(contest);
       log.info("대회 종료 시간 도달로 상태를 END로 변경했습니다. contestId: {}", contestId);
 

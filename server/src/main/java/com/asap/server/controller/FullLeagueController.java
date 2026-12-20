@@ -33,6 +33,7 @@ public class FullLeagueController {
     }
 
     @PostMapping("/{contestId}/fullLeagueTest")
+    @Operation(summary = "풀리그 채점 테스트", description = "풀리그 채점을 시작합니다.")
     public ResponseEntity<String> testFullLeagueGrading(@PathVariable Long contestId) {
         try {
             fullLeagueService.fullLeagueGrading(contestId);

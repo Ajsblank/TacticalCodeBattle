@@ -46,7 +46,7 @@ public class CodeBattleSubmission {
   @Column(columnDefinition = "language", nullable = false)
   private Language language;
 
-  @Column(name = "code", columnDefinition = "TEXT")
+  @Column(nullable = false, name = "code", columnDefinition = "TEXT")
   private String code;
 
   @Column

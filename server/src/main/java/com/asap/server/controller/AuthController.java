@@ -73,7 +73,7 @@ public class AuthController {
         return ResponseEntity.ok("로그아웃되었습니다.");
     }
 
-    @PostMapping("/logout-all")
+    @PostMapping("/logoutAll")
     @Operation(summary = "모든 세션 로그아웃", description = "모든 디바이스에서 로그아웃합니다.")
     public ResponseEntity<String> logoutAll(@AuthenticationPrincipal Long userId) {
         authService.logoutAll(userId);

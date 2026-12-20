@@ -35,7 +35,7 @@ public class ParticipantService {
                 .orElseThrow(() -> new IllegalArgumentException("해당 ID의 대회를 찾을 수 없습니다: " + contestId));
 
         ContestStatus status = contest.getStatus();
-        if (status == ContestStatus.END || status == ContestStatus.CANCELED) {
+        if (status == ContestStatus.ENDED || status == ContestStatus.CANCELED) {
             throw new IllegalArgumentException("종료되거나 취소된 대회에는 참가할 수 없습니다.");
         }
 

@@ -5,6 +5,9 @@ import java.util.Map;
 
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+
+import com.asap.server.dto.record.FinalResult;
+
 import jakarta.persistence.Id;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -27,13 +30,9 @@ public class FullLeagueResult {
 
   @Column(name = "contest_id", nullable = false, unique = true)
   private Long contestId;
-
-  @Column(name = "total_participants", nullable = false)
-  private Integer totalParticipants;
-
-  @JdbcTypeCode(SqlTypes.JSON)
-  @Column(columnDefinition = "jsonb", nullable = false)
-  private Map<String, Object> result;
+  
+  @Column(name ="final_result", nullable = false)
+  private FinalResult result;
 
   @Column(name = "created_at", insertable = false, updatable = false)
   private LocalDateTime createdAt;
@@ -47,8 +46,7 @@ public class FullLeagueResult {
     return r;
   }
 
-  public void update(int totalParticipants, Map<String, Object> result) {
-    this.totalParticipants = totalParticipants;
+  public void update(FinalResult result) {
     this.result = result;
     this.updatedAt = LocalDateTime.now();
   }

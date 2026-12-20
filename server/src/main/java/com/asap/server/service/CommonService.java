@@ -22,4 +22,9 @@ public class CommonService {
                         p -> p.getUser().getId(),
                         p -> p.getNickname() + "-" + String.format("%04d", p.getTag())));
     }
+    public String getNicknameTag(Long userId) {
+        return profileRepository.findByUserId(userId)
+                .map(p -> p.getNickname() + "-" + String.format("%04d", p.getTag()))
+                .orElse(null);
+    }
 }

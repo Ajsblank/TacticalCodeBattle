@@ -1,36 +1,29 @@
 package com.asap.server.service;
 
-import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.stream.Collectors;
 
+import org.checkerframework.checker.units.qual.C;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
-import org.springframework.stereotype.Component;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.asap.server.global.type.ContestStatus;
 import com.asap.server.domain.CodeBattleContest;
 import com.asap.server.domain.CodeBattleMatch;
-import com.asap.server.domain.CodeBattleParticipant;
 import com.asap.server.domain.CodeBattleSubmission;
 import com.asap.server.domain.FullLeagueResult;
+import com.asap.server.dto.record.FinalResult;
+import com.asap.server.dto.record.Standing;
 import com.asap.server.dto.response.CodeBattleMatchResult;
 import com.asap.server.dto.response.FinalResultResponse;
-import com.asap.server.global.type.ContestStatus;
 import com.asap.server.repository.CodeBattleContestRepository;
 import com.asap.server.repository.CodeBattleMatchRepository;
-import com.asap.server.repository.CodeBattleParticipantRepository;
 import com.asap.server.repository.FullLeagueResultRepository;
-import com.asap.server.repository.ProfileRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -38,262 +31,112 @@ import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @Service
-@Component
 @RequiredArgsConstructor
 public class FullLeagueService {
-
     private final FullLeagueResultRepository fullLeagueResultRepository;
     private final CodeBattleContestRepository contestRepository;
-    private final CodeBattleParticipantRepository participantRepository;
     private final CodeBattleMatchRepository matchRepository;
-    private final ProfileRepository profileRepository;
-    private final ObjectMapper objectMapper;
     private final StringRedisTemplate redisTemplate;
     private final SseService sseService;
-
+    private final LeagueService leagueService;
+    private final ObjectMapper objectMapper;
     private static final String CODE_BATTLE_FULL_LEAGUE_QUEUE_KEY = "code_battle_full_league_queue";
+    private final CommonService commonService;
 
-    public void fullLeagueGrading(Long contestId) { // 풀리그 시작 함수
-        // 1. 대회 및 모든 제출 코드 조회
+    public void fullLeagueGrading(Long contestId) {
         CodeBattleContest contest = contestRepository.findById(contestId)
                 .orElseThrow(() -> new IllegalArgumentException("대회를 찾을 수 없습니다. ID: " + contestId));
 
-        if (contest.getStatus() == com.asap.server.global.type.ContestStatus.CANCELED) {
+        List<CodeBattleMatch> matches;
+        // 취소 상태일 때 기존 매치 불러오는 로직 추후 추가
+        if (contest.getStatus() == ContestStatus.CANCELED) {
             log.info("[풀리그] 대회 ID {} 는 취소 상태(CANCELED)라 FullLeagueGrading을 스킵합니다.", contestId);
+            throw new IllegalStateException("대회 ID " + contestId + " 는 취소 상태(CANCELED)입니다.");
+        } else
+            matches = leagueService.createFullLeagueMatches(contest);
+        contest.setStatus(ContestStatus.RUNNING);
+        contestRepository.save(contest);
+
+        int expected = matches.size();
+        int enqueued = 0;
+        redisTemplate.opsForValue().set("contest:total:" + contestId, String.valueOf(expected));
+        redisTemplate.opsForValue().set("contest:done:" + contestId, "0");
+        for (CodeBattleMatch match : matches) {
+            CodeBattleSubmission s1 = match.getUser1Submission();
+            CodeBattleSubmission s2 = match.getUser2Submission();
+            try {
+
+                // 매치 ID Redis에 누적
+                redisTemplate.opsForList().leftPush("contest:matchIds:" + contestId,
+                        String.valueOf(match.getId()));
+                // 큐에 적재
+                leagueService.enqueueMatchToGradingQueue(match.getId(), contest, s1, s2, s1.getCode(),
+                        s2.getCode(), 0, "풀리그", CODE_BATTLE_FULL_LEAGUE_QUEUE_KEY);
+                enqueued++;
+
+            } catch (Exception e) {
+                log.error("[풀리그] 큐 적재 실패로 전체 중단. s1={}, s2={}, 원인={}",
+                        s1.getId(), s2.getId(), e.getMessage());
+                // Redis 카운터 정리
+                contest.setStatus(ContestStatus.CANCELED);
+                contestRepository.save(contest);
+                redisTemplate.delete("contest:total:" + contestId);
+                redisTemplate.delete("contest:done:" + contestId);
+                redisTemplate.delete("contest:matchIds:" + contestId);
+
+                throw new RuntimeException("풀리그 큐 적재 실패로 전체 중단", e);
+            }
+        }
+        log.info(
+                "[풀리그] 대회 ID {} 매칭 완료. expected={}, enqueued={}",
+                contestId, expected, enqueued);
+    }
+
+    @Transactional
+    // 풀리그 집계 함수
+    public void aggregateAndSave(Long contestId) {
+        CodeBattleContest contest = contestRepository.findById(contestId)
+                .orElseThrow(() -> new RuntimeException("대회를 찾을 수 없습니다. contestId=" + contestId));
+        log.info("[풀리그] contestId={} 최종 집계 시작", contestId);
+        // 이번 채점 매치 ID만 조회
+        List<String> matchIdStrs = redisTemplate.opsForList()
+                .range("contest:matchIds:" + contestId, 0, -1);
+
+        List<Long> matchIds = matchIdStrs.stream()
+                .map(Long::parseLong)
+                .collect(Collectors.toList());
+
+        // 해당 매치만 DB에서 조회
+        List<CodeBattleMatch> allMatches = matchRepository.findAllById(matchIds);
+        List<Standing> standings = leagueService.configStandings(allMatches);
+
+        FinalResult finalResult = new FinalResult(standings.size(), standings);
+
+        // 최종 결과 저장
+        FullLeagueResult saved = fullLeagueResultRepository.findByContestId(contestId)
+                .orElseGet(() -> FullLeagueResult.of(contestId));
+        saved.update(finalResult);
+        fullLeagueResultRepository.save(saved);
+        log.info("[풀리그] contestId={} 결과 DB 저장 완료", contestId);
+        contest.setStatus(ContestStatus.ENDED);
+        contestRepository.save(contest);
+
+        // SSE 전송
+        try {
+            String json = objectMapper.writeValueAsString(finalResult);
+            for (Standing standing : standings) {
+                Long userId = standing.userId();
+                sseService.sendToUser(userId, json, "contest-end");
+            }
+            log.info("[풀리그] contestId={} SSE 전송 완료", contestId);
+        } catch (JsonProcessingException e) {
+            log.error("[풀리그] contestId={} SSE 전송용 JSON 변환 실패", contestId, e);
             return;
         }
 
-        // 2. Participant 기준으로 제출 코드 1인 1개 조회
-        try {
-            List<CodeBattleSubmission> submissions = participantRepository
-                    .findByContestIdAndSubmissionIsNotNull(contestId)
-                    .stream()
-                    .map(CodeBattleParticipant::getSubmission)
-                    .filter(s -> {
-                        // null 필드 있으면 해당 제출 스킵 + 로그
-                        if (s.getLanguage() == null) {
-                            log.warn("[풀리그] submission ID {}의 language가 null, 스킵", s.getId());
-                            return false;
-                        }
-                        if (s.getCode() == null) {
-                            log.warn("[풀리그] submission ID {}의 code가 null, 스킵", s.getId());
-                            return false;
-                        }
-                        return true;
-                    })
-                    .collect(Collectors.toList());
-            if (submissions == null || submissions.size() < 2) {
-                log.warn("[풀리그] 풀리그 대회 ID {} 제출 코드 부족으로 매칭을 생성하지 못했습니다.", contestId);
-                return;
-            }
-
-            Map<Long, String> codeCache = new HashMap<>();
-            for (CodeBattleSubmission s : submissions) {
-                codeCache.put(s.getId(), s.getCode());
-            }
-            log.info("[풀리그] 대회 ID={}을 위한 제출 코드를 불러옴", contestId);
-            log.info("[풀리그] 풀리그 대회 ID: {}, {}개의 제출 코드로 매칭을 생성합니다.", contestId, submissions.size());
-
-            int expected = (submissions.size() * (submissions.size() - 1)) / 2;
-            redisTemplate.opsForValue().set("contest:total:" + contestId, String.valueOf(expected));
-            redisTemplate.opsForValue().set("contest:done:" + contestId, "0");
-            log.info("[풀리그] contestId={} 카운터 미리 초기화. total={}", contestId, expected);
-            int enqueued = 0;
-
-            // 3. 풀리그 매칭 (i < j 로 중복 방지)
-            for (int i = 0; i < submissions.size(); i++) {
-                for (int j = i + 1; j < submissions.size(); j++) {
-                    CodeBattleSubmission s1 = submissions.get(i);
-                    CodeBattleSubmission s2 = submissions.get(j);
-
-                    try {
-                        // 매치 저장
-                        CodeBattleMatch match = matchRepository.save(
-                                new CodeBattleMatch(contest, s1.getUser(), s2.getUser(), null, null));
-                        // 매치 ID Redis에 누적
-                        redisTemplate.opsForList().leftPush("contest:matchIds:" + contestId,
-                                String.valueOf(match.getId()));
-                        // 큐에 적재
-                        enqueueMatchToGradingQueue(match.getId(), contest, s1, s2, codeCache.get(s1.getId()),
-                                codeCache.get(s2.getId()), 0);
-                        enqueued++;
-
-                    } catch (Exception e) {
-                        log.error("[풀리그] 큐 적재 실패로 전체 중단. s1={}, s2={}, 원인={}",
-                                s1.getId(), s2.getId(), e.getMessage());
-                        // Redis 카운터 정리
-                        redisTemplate.delete("contest:total:" + contestId);
-                        redisTemplate.delete("contest:done:" + contestId);
-                        redisTemplate.delete("contest:matchIds:" + contestId);
-
-                        throw new RuntimeException("풀리그 큐 적재 실패로 전체 중단", e);
-                    }
-                }
-            }
-            log.info(
-                    "[풀리그] 대회 ID {} 매칭 완료. expected={}, enqueued={}",
-                    contestId, expected, enqueued);
-        } catch (RuntimeException e) {
-            throw e; // 상위로 전파
-        }
     }
 
-    private void enqueueMatchToGradingQueue( // 풀리그 처리 함수
-            Long matchId,
-            CodeBattleContest contest,
-            CodeBattleSubmission s1,
-            CodeBattleSubmission s2,
-            String player1Code,
-            String player2Code,
-            int aiOrder) throws Exception {
-
-        String judgeCode = contest.getJudgeCode();
-
-        // JSON 구성
-        ObjectNode rootNode = objectMapper.createObjectNode();
-        rootNode.put("matchId", matchId); // 이름 오류 부분 (정상 작동)
-        rootNode.put("timeLimitSec", contest.getTimeLimitSec());
-        rootNode.put("memoryLimitMb", contest.getMemoryLimitMB());
-        rootNode.put("aiOrder", aiOrder);
-        ObjectNode codesNode = rootNode.putObject("codes");
-        codesNode.put("judge", judgeCode);
-        codesNode.put("player1", player1Code);
-        codesNode.put("player2", player2Code);
-        ObjectNode languagesNode = rootNode.putObject("languages");
-        languagesNode.put("judge", contest.getJudgeLanguage().name().toLowerCase());
-        languagesNode.put("player1", s1.getLanguage().name().toLowerCase());
-        languagesNode.put("player2", s2.getLanguage().name().toLowerCase());
-
-        String payload = objectMapper.writeValueAsString(rootNode);
-        Long queueSize = redisTemplate.opsForList().leftPush(CODE_BATTLE_FULL_LEAGUE_QUEUE_KEY, payload);
-
-        log.info("[풀리그] 큐 적재 완료. matchId={}, queueSize={}", matchId, queueSize);
-    }
-
-    public void aggregateAndSave(Long contestId) { // 풀리그 집계 함수
-
-        log.info("[풀리그] contestId={} 최종 집계 시작", contestId);
-
-        try {
-            // 이번 채점 매치 ID만 조회
-            List<String> matchIdStrs = redisTemplate.opsForList()
-                    .range("contest:matchIds:" + contestId, 0, -1);
-
-            List<Long> matchIds = matchIdStrs.stream()
-                    .map(Long::parseLong)
-                    .collect(Collectors.toList());
-            // 해당 매치만 DB에서 조회
-            List<CodeBattleMatch> allMatches = matchRepository.findAllById(matchIds);
-
-            // 유저별 통계 Map
-            Map<Long, Integer> winsMap = new HashMap<>();
-            Map<Long, Integer> drawsMap = new HashMap<>();
-            Map<Long, Integer> lossesMap = new HashMap<>();
-            Map<Long, List<Long>> userMatchIds = new HashMap<>();
-            for (CodeBattleMatch m : allMatches) {
-                Long user1Id = m.getUser1().getId();
-                Long user2Id = m.getUser2().getId();
-                userMatchIds.computeIfAbsent(user1Id, k -> new ArrayList<>()).add(m.getId());
-                userMatchIds.computeIfAbsent(user2Id, k -> new ArrayList<>()).add(m.getId());
-                // 승/무/패 집계
-                if ("WIN1".equals(m.getResult())) {
-                    winsMap.merge(user1Id, 1, Integer::sum);
-                    lossesMap.merge(user2Id, 1, Integer::sum);
-                } else if ("WIN2".equals(m.getResult())) {
-                    winsMap.merge(user2Id, 1, Integer::sum);
-                    lossesMap.merge(user1Id, 1, Integer::sum);
-                } else if ("DRAW".equals(m.getResult())) {
-                    drawsMap.merge(user1Id, 1, Integer::sum);
-                    drawsMap.merge(user2Id, 1, Integer::sum);
-                }
-            }
-
-            // 동점자 시간 순 정렬, 현재 동점자 동순위로 미사용 로직 상태
-            Map<Long, LocalDateTime> submissionTimeMap = new HashMap<>();
-            List<CodeBattleParticipant> participants = participantRepository.findByContestId(contestId);
-            for (CodeBattleParticipant p : participants) {
-                if (p.getSubmission() == null)
-                    continue;
-                if (p.getSubmission().getCreatedAt() == null) {
-                    log.debug("submission의 생성 일자가 없습니다. submissionId={}", p.getSubmission().getId());
-                    continue;
-                }
-                submissionTimeMap.put(p.getUser().getId(), p.getSubmission().getCreatedAt());
-                // 유저 ID 목록 추출 후 points 기준 정렬
-                List<Long> userIds = new ArrayList<>(userMatchIds.keySet());
-                userIds.sort((a, b) -> { // Tim Sort 사용
-                    // 정렬에 무승부 점수 0.5점 삭제
-                    double pointsA = winsMap.getOrDefault(a, 0) * 1.0;
-                    double pointsB = winsMap.getOrDefault(b, 0) * 1.0;
-                    // 1순위: points 내림차순
-                    int cmp = Double.compare(pointsB, pointsA);
-                    if (cmp != 0)
-                        return cmp;
-
-                    // 2순위: 제출 시간 오름차순 (빠를수록 유리)
-                    LocalDateTime timeA = submissionTimeMap.getOrDefault(a, LocalDateTime.MAX);
-                    LocalDateTime timeB = submissionTimeMap.getOrDefault(b, LocalDateTime.MAX);
-                    return timeA.compareTo(timeB);
-                });
-                int currentRank = 1;
-                // 최종 결과 생성
-                List<Map<String, Object>> standings = new ArrayList<>();
-                for (int i = 0; i < userIds.size(); i++) {
-                    Long userId = userIds.get(i);
-
-                    int wins = winsMap.getOrDefault(userId, 0);
-                    int draws = drawsMap.getOrDefault(userId, 0);
-                    int losses = lossesMap.getOrDefault(userId, 0);
-                    // draw 값은 현재 집계에 사용하지 않음 (0 점)
-                    double points = wins * 1.0;
-
-                    int rank = (i > 0 && (double) standings.get(i - 1).get("points") == points)
-                            ? (int) standings.get(i - 1).get("rank")
-                            : currentRank;
-                    currentRank++;
-
-                    Map<String, Object> standing = new LinkedHashMap<>();
-                    standing.put("user_id", userId);
-                    standing.put("wins", wins);
-                    standing.put("draws", draws);
-                    standing.put("losses", losses);
-                    standing.put("rank", rank);
-                    standing.put("points", points);
-                    standing.put("match_ids", userMatchIds.getOrDefault(userId, List.of()));
-                    standings.add(standing);
-                }
-
-                // 최종 JSON 생성
-                Map<String, Object> finalResult = new LinkedHashMap<>();
-                finalResult.put("total_participants", userIds.size());
-                finalResult.put("final-standings", standings);
-                String json = objectMapper.writeValueAsString(finalResult);
-
-                // 최종 결과 저장
-                FullLeagueResult saved = fullLeagueResultRepository.findByContestId(contestId)
-                        .orElseGet(() -> FullLeagueResult.of(contestId));
-                saved.update(userIds.size(), finalResult);
-                fullLeagueResultRepository.save(saved);
-                log.info("[풀리그] contestId={} 결과 DB 저장 완료", contestId);
-
-                // SSE 전송 — 참가자 전원에게
-                for (Long userId : userIds) {
-                    sseService.sendToUser(userId, json, "contest-end");
-                }
-                log.info("[풀리그] contestId={} SSE 전송 완료", contestId);
-
-            }
-        } catch (Exception e) {
-            log.error("[풀리그] contestId={} 집계 저장 실패: {}", contestId, e.getMessage());
-        } finally {
-            // 7. Redis 키 정리
-            redisTemplate.delete("contest:total:" + contestId);
-            redisTemplate.delete("contest:done:" + contestId);
-            redisTemplate.delete("contest:matchIds:" + contestId); // ✅ 추가
-            log.info("[풀리그] contestId={} Redis 키 정리 완료", contestId);
-        }
-    }
-
+    @Transactional
     public void processNormalFullResult(String rawData) throws JsonProcessingException {
         CodeBattleMatchResult result = objectMapper.readValue(rawData, CodeBattleMatchResult.class);
         CodeBattleMatch match = matchRepository.findById(result.getMatchId())
@@ -318,7 +161,6 @@ public class FullLeagueService {
         sseService.sendToUser(match.getUser2().getId(), result);
 
         Long contestId = match.getContest().getId();
-
         // 제안 코드 — Redis 카운터로 완료 감지 ✅
         Long done = redisTemplate.opsForValue().increment("contest:done:" + contestId);
         String totalStr = redisTemplate.opsForValue().get("contest:total:" + contestId);
@@ -339,26 +181,21 @@ public class FullLeagueService {
         CodeBattleContest contest = contestRepository.findById(contestId)
                 .orElseThrow(() -> new IllegalArgumentException("해당 ID의 대회를 찾을 수 없습니다: " + contestId));
 
-        if (contest.getStatus() != ContestStatus.END)
+        if (contest.getStatus() != ContestStatus.ENDED)
             throw new IllegalArgumentException("아직 종료되지 않은 대회입니다.");
 
         // 결과 조회
-        Map<String, Object> result = fullLeagueResultRepository.findByContestId(contestId)
-                .map(FullLeagueResult::getResult)
+        FullLeagueResult result = fullLeagueResultRepository.findByContestId(contestId)
                 .orElseThrow(() -> new IllegalArgumentException("풀리그 결과가 없습니다. contestId=" + contestId));
-        FinalResultResponse response = objectMapper.convertValue(result, FinalResultResponse.class);
-        Map<Long, String> nicknameTagMap = getNicknameTagMap(
-                response.getFinalStandings().stream().map(FinalResultResponse.StandingDto::getUserId).toList());
-        response.getFinalStandings()
-                .forEach(s -> s.setNicknameTag(nicknameTagMap.getOrDefault(s.getUserId(), "")));
-        return response;
-    }
-
-    private Map<Long, String> getNicknameTagMap(List<Long> userIds) {
-        return profileRepository.findByUserIdIn(userIds).stream()
-                .collect(Collectors.toMap(
-                        p -> p.getUser().getId(),
-                        p -> p.getNickname() + "-" + String.format("%04d", p.getTag())));
+        FinalResult finalResult = result.getResult();
+        List<Long> userIds = finalResult.standings().stream()
+                .map(Standing::userId)
+                .distinct()
+                .toList();
+        return new FinalResultResponse(
+                finalResult.totalParticipants(),
+                commonService.getNicknameTagMap(userIds),
+                finalResult.standings());
     }
 
     @Transactional(readOnly = true)

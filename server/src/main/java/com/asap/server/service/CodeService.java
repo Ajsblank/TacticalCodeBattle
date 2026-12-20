@@ -1,12 +1,9 @@
 package com.asap.server.service;
 
-import java.beans.Transient;
 import java.util.List;
-import java.util.Map;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,7 +17,6 @@ import com.asap.server.dto.request.CodeBattleTestRequest;
 import com.asap.server.dto.request.CodeSubmitRequest;
 import com.asap.server.dto.request.ManualSubmissionRequest;
 import com.asap.server.dto.response.CodeSubmitResponse;
-import com.asap.server.dto.response.SubmissionCodeResponse;
 import com.asap.server.repository.CodeBattleContestRepository;
 import com.asap.server.repository.CodeBattleExampleAIRepository;
 import com.asap.server.repository.CodeBattleMatchRepository;
@@ -28,8 +24,6 @@ import com.asap.server.repository.CodeBattleParticipantRepository;
 import com.asap.server.repository.CodeBattleSubmissionRepository;
 import com.asap.server.repository.usersRepository;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-
-import io.swagger.v3.oas.annotations.Operation;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -133,7 +127,7 @@ public class CodeService {
         return new CodeSubmitResponse(true, "코드 배틀 제출 완료 (ID: " + submission.getId() + ")");
     }
 
-    public String getSubmissionCode(Long submissionId, Long userId) {
+    public String getSubmitCode(Long submissionId, Long userId) {
         CodeBattleSubmission submission = submissionRepository.findById(submissionId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 제출입니다."));
 
@@ -143,12 +137,23 @@ public class CodeService {
         return submission.getCode();
     }
 
-    public String submitCodeBattleVerify(CodeBattleTestRequest request, Long userId) {
+    public String submitCodeVerify(CodeBattleTestRequest request, Long userId) {
         CodeBattleContest contest = contestRepository.findById(request.getContestId())
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 대회입니다."));
+        Users verifyUser = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 사용자입니다."));
+        CodeBattleMatch verifyMatch = CodeBattleMatch.builder()
+                    .contest(contest)
+                    .user1(verifyUser) 
+                    .user2(verifyUser) 
+                    .winner(null) 
+                    .log(null)
+                    .build();
+            matchRepository.save(verifyMatch);
+
 
         ObjectNode rootNode = objectMapper.createObjectNode();
-        rootNode.put("submissionId", contest.getId());
+        rootNode.put("matchId", verifyMatch.getId());
         rootNode.put("timeLimitSec", contest.getTimeLimitSec());
         rootNode.put("memoryLimitMb", contest.getMemoryLimitMB());
         rootNode.put("aiOrder", 0L);

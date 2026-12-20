@@ -2,6 +2,7 @@ package com.asap.server.controller;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -12,8 +13,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-
+import com.asap.server.domain.ContestSwissSession;
 import com.asap.server.dto.response.ContestSessionListResponse;
+import com.asap.server.dto.response.SwissLeaderBoardResponse;
+import com.asap.server.dto.response.SwissResultResponse;
 import com.asap.server.service.SwissLeagueService;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -33,16 +36,16 @@ public class SwissLeagureController {
 
     @GetMapping("/{contestId}/sessionResult/{sessionNumber}")
     @Operation(summary = "세션 결과 조회", description = "세션 종료 후 기록된 스위스리그 결과를 Json 형식으로 반환합니다.")
-    public ResponseEntity<?> getSessionResult(@PathVariable Long contestId,
+    public ResponseEntity<SwissResultResponse> getSessionResult(@PathVariable Long contestId,
             @PathVariable int sessionNumber) {
         return ResponseEntity.ok(swissService.getSessionResult(contestId, sessionNumber));
     }
 
     @GetMapping("/{contestId}/sessionLeaderBoard/{sessionNumber}")
     @Operation(summary = "세션 리더보드 조회", description = "세션 번호로 세션을 조회합니다. 0일 경우 최신 세션을 조회합니다.")
-    public ResponseEntity<?> getSessionLeaderBoard(@PathVariable Long contestId,
+    public ResponseEntity<SwissLeaderBoardResponse> getSessionLeaderBoard(@PathVariable Long contestId,
             @PathVariable int sessionNumber) {
-        return swissService.getSessionLeaderBoard(contestId, sessionNumber);
+        return ResponseEntity.ok(swissService.getSessionLeaderBoard(contestId, sessionNumber));
     }
 
     @GetMapping("/{contestId}/{sessionNumber}/{userId}")
@@ -63,7 +66,7 @@ public class SwissLeagureController {
 
     @PostMapping("/{contestId}/scheduleSwissLeague")
     @Operation(summary = "스위스 리그를 예약합니다.", description = "스케줄을 받아 스위스 세션을 예약합니다.")
-    public ResponseEntity<?> createSwissSession(
+    public ResponseEntity<Map<String, List<ContestSwissSession>>> createSwissSession(
             @PathVariable Long contestId,
             @RequestBody List<LocalDateTime> scheduledTimes) {
 

@@ -54,7 +54,6 @@ public class SseService {
     private final ContestSwissSessionRepository sessionRepository;
     private final SwissLeagueService swissService;
     private final CodeBattleParticipantRepository participantRepository;
-    private final ProfileRepository profileRepository;
     private final CommonService commonService;
 
     public SseEmitter subscribe(Long userId) {
@@ -369,7 +368,7 @@ public class SseService {
                         contestId, sessionNumber, session.getId());
                 yield subscribeSession(contestId, sessionNumber, response);
             }
-            case END -> {
+            case ENDED -> {
                 // 종료된 세션: DB에서 최종 결과를 가져와 단발성 SSE로 전달 후 즉시 close
                 SseEmitter emitter = new SseEmitter(0L);
                 try {
