@@ -64,10 +64,6 @@ public class CodeBattleMatch {
   @Column(name = "ai_order")
   private Long aiOrder;
 
-  public CodeBattleMatch(CodeBattleContest contest, Users user1, Users user2, Users winner, String log) {
-    this(contest, user1, user2, winner, log, 0L, null, null);
-  }
-
   @Builder
   public CodeBattleMatch(CodeBattleContest contest, Users user1, Users user2, Users winner, String log,
       Long aiOrder, CodeBattleSubmission user1Submission, CodeBattleSubmission user2Submission) {

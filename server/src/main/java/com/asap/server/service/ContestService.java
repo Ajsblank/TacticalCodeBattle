@@ -156,7 +156,7 @@ public class ContestService {
         CodeBattleContest savedContest = contestRepository.save(contest);
         Long order = 1L;
         for (ExampleAiRequest req : request.getExampleAiCodes()) {
-            exampleAIRepository.save(new CodeBattleExampleAI(savedContest, order, req.getDescription(), req.getCode()));
+            exampleAIRepository.save(new CodeBattleExampleAI(savedContest, order, req.getDescription(), req.getCode(),req.getLanguage()));
             order++;
         }
         order = 1L;
@@ -263,7 +263,7 @@ public class ContestService {
         // 정밀한 로직 필요
         Long order = 1L;
         for (ExampleAiRequest req : request.getExampleAiCodes()) {
-            exampleAIRepository.save(new CodeBattleExampleAI(contest, order, req.getDescription(), req.getCode()));
+            exampleAIRepository.save(new CodeBattleExampleAI(contest, order, req.getDescription(), req.getCode(),req.getLanguage()));
             order++;
         }
         order = 1L;

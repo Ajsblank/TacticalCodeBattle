@@ -58,7 +58,13 @@ public class LeagueService {
             for (int j = i + 1; j < submissions.size(); j++) {
                 CodeBattleSubmission s1 = submissions.get(i);
                 CodeBattleSubmission s2 = submissions.get(j);
-                matches.add(new CodeBattleMatch(contest, s1.getUser(), s2.getUser(), null, null));
+                matches.add(CodeBattleMatch.builder()
+                        .contest(contest)
+                        .user1(s1.getUser())
+                        .user2(s2.getUser())
+                        .user1Submission(s1)
+                        .user2Submission(s2)
+                        .build());
             }
         }
 

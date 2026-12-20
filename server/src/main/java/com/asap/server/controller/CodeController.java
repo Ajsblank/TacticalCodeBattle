@@ -59,7 +59,7 @@ public class CodeController {
         return ResponseEntity.ok(codeService.manualSelectSubmission(contestId, userId, request));
     }
 
-    @GetMapping("/submit/{contestId}")
+    @GetMapping("/submit/{contestId}/final")
     @Operation(summary = "최종 제출 코드 조회")
     public ResponseEntity<Long> getParticipantSubmission(
             @PathVariable Long contestId,

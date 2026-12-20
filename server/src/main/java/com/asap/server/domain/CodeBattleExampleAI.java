@@ -53,11 +53,12 @@ public class CodeBattleExampleAI {
   @Column(nullable = false)
   private LocalDateTime created_at;
 
-  public CodeBattleExampleAI(CodeBattleContest contest, Long exampleOrder, String description, String code) {
+  public CodeBattleExampleAI(CodeBattleContest contest, Long exampleOrder, String description, String code, Language language) {
     this.contest = contest;
     this.exampleOrder = exampleOrder;
     this.description = description;
     this.code = code;
+    this.language = language;
   }
 
   public CodeBattleExampleAI(CodeBattleContest contest, Long exampleOrder, String code) {
