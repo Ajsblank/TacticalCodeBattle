@@ -47,7 +47,7 @@ CREATE TABLE IF NOT EXISTS code_battle_contest (
     memory_limit_mb INTEGER NOT NULL,
     max_participants INTEGER NOT NULL,
     status VARCHAR(50) NOT NULL,
-    certification BOOLEAN NOT NULL,
+    is_certified BOOLEAN NOT NULL,
     judge_code TEXT NULL,
     sample_code TEXT NULL,
     start_date TIMESTAMP NULL,

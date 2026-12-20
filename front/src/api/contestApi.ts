@@ -1,5 +1,6 @@
 import axios from "axios";
 import { getAccessToken, applyAuthInterceptor } from "./authApi";
+import type { ContestDetail } from "./codeBattleApi";
 
 const BASE_URL = (process.env.REACT_APP_API_BASE_URL || "").replace(/\/$/, "");
 
@@ -19,7 +20,7 @@ applyAuthInterceptor(api);
 export function extToLanguage(filename: string): string {
   const ext = filename.split(".").pop()?.toLowerCase() ?? "";
   const map: Record<string, string> = {
-    cpp: "CPP", cc: "CPP", cxx: "CPP", c: "CPP",
+    cpp: "CPP", cc: "CPP", cxx: "CPP", c: "C",
     java: "JAVA",
     py: "PYTHON",
     js: "JAVASCRIPT",
@@ -57,12 +58,10 @@ export interface CreateContestData {
   creatorId: number;
 }
 
-export type ContestStatus = "TEST" | "PLANNED" | "RUNNING" | "PAUSED" | "END";
+export type ContestStatus = "TEST" | "PLANNED" | "RUNNING" | "PAUSED" | "ENDED" | "CANCELED";
 
 export interface ContestResponse {
   id: number;
-  status: ContestStatus;
-  createdAt: string;
 }
 
 export interface PatchContestData {
@@ -74,6 +73,7 @@ export interface PatchContestData {
   judgeCode?: string;
   judgeLanguage?: string;
   sampleCode?: string;
+  sampleLanguage?: string;
   status?: ContestStatus;
   startDate?: string;
   endDate?: string;
@@ -81,11 +81,14 @@ export interface PatchContestData {
   reviewerEmails?: string[];
 }
 
-export const patchContest = async (contestId: number, data: PatchContestData, isCertified = false): Promise<void> => {
-  const url = isCertified
-    ? `/api/contests/${contestId}/modify/certified`
-    : `/api/contests/${contestId}/modify/uncertified`;
-  await api.patch(url, data);
+export const patchContest = async (contestId: number, data: PatchContestData, isCertified = false): Promise<ContestDetail> => {
+  const { sampleCode, sampleLanguage, certification, status, startDate, endDate, ...fields } = data;
+  const { data: result } = await api.patch<Omit<ContestDetail, "certification"> & { isCertified: boolean }>(`/api/contests/${contestId}/modify`, {
+    ...fields,
+    sampleCodes: sampleCode ? [{ code: sampleCode, language: sampleLanguage ?? "CPP" }] : [],
+    exampleAiCodes: [],
+  });
+  return { ...result, certification: result.isCertified };
 };
 
 export interface ModifyContestData {
@@ -105,10 +108,13 @@ export interface ModifyContestData {
 }
 
 async function buildModifyBody(data: ModifyContestData) {
-  const sampleCode        = data.sampleCode        ? await data.sampleCode.text()        : undefined;
+  const sampleCodes       = data.sampleCode
+    ? [{ code: await data.sampleCode.text(), language: extToLanguage(data.sampleCode.name) }] : [];
   const judgeCode         = data.judgeCode         ? await data.judgeCode.text()         : undefined;
-  const exampleAiCodes    = data.exampleAiCodes && data.exampleAiCodes.length > 0
-    ? await Promise.all(data.exampleAiCodes.map(f => f.text())) : undefined;
+  const exampleAiCodes    = data.exampleAiCodes
+    ? await Promise.all(data.exampleAiCodes.map(async f => ({
+        code: await f.text(), description: "", language: extToLanguage(f.name),
+      }))) : [];
   const visualizationHtml = data.visualizationHtml ? await data.visualizationHtml.text() : undefined;
   const soloPlayHtml      = data.soloPlayHtml      ? await data.soloPlayHtml.text()      : undefined;
   return {
@@ -116,24 +122,23 @@ async function buildModifyBody(data: ModifyContestData) {
     description:     data.description,
     timeLimitSec:    data.timeLimitSec,
     memoryLimitMb:   data.memoryLimitMb,
-    startDate:       data.startDate ? data.startDate.replace("T", " ").slice(0, 16) : undefined,
-    endDate:         data.endDate   ? data.endDate.replace("T", " ").slice(0, 16)   : undefined,
     maxParticipants: data.maxParticipants,
     ...(data.reviewerEmails !== undefined && { reviewerEmails: data.reviewerEmails }),
-    ...(sampleCode        !== undefined && { sampleCode }),
+    sampleCodes,
     ...(judgeCode         !== undefined && { judgeCode }),
-    ...(exampleAiCodes    !== undefined && { exampleAiCodes }),
+    exampleAiCodes,
+    ...(data.judgeCode && { judgeLanguage: extToLanguage(data.judgeCode.name) }),
     ...(visualizationHtml !== undefined && { visualizationHtml }),
     ...(soloPlayHtml      !== undefined && { soloPlayHtml }),
   };
 }
 
 export const modifyContest = async (contestId: number, data: ModifyContestData): Promise<void> => {
-  await api.patch(`/api/contests/${contestId}/modify/uncertified`, await buildModifyBody(data));
+  await api.patch(`/api/contests/${contestId}/modify`, await buildModifyBody(data));
 };
 
 export const modifyCertifiedContest = async (contestId: number, data: ModifyContestData): Promise<void> => {
-  await api.patch(`/api/contests/${contestId}/modify/certified`, await buildModifyBody(data));
+  await api.patch(`/api/contests/${contestId}/modify`, await buildModifyBody(data));
 };
 
 // ── 비인증 대회 생성 — POST /api/contests/create/uncertified ──
@@ -159,14 +164,12 @@ export const createContest = async (data: CreateContestData): Promise<ContestRes
   const { data: res } = await api.post<ContestResponse>("/api/contests/create/uncertified", {
     title:           data.title,
     description:     data.description,
-    certification:   data.certification,
     timeLimitSec:    data.timeLimitSec,
     memoryLimitMb:   data.memoryLimitMb,
     status:          data.status,
     startDate:       data.startDate ? data.startDate.replace("T", " ").slice(0, 16) : undefined,
     endDate:         data.endDate   ? data.endDate.replace("T", " ").slice(0, 16)   : undefined,
     maxParticipants: data.maxParticipants,
-    creatorId:       data.creatorId,
     sampleCodes,
     judgeCode,
     judgeLanguage,
@@ -203,14 +206,12 @@ export const createCertifiedContest = async (
   const { data: res } = await api.post<ContestResponse>("/api/contests/create/certified", {
     title:           data.title,
     description:     data.description,
-    certification:   data.certification,
     timeLimitSec:    data.timeLimitSec,
     memoryLimitMb:   data.memoryLimitMb,
     status:          data.status,
     startDate:       data.startDate ? data.startDate.replace("T", " ").slice(0, 16) : undefined,
     endDate:         data.endDate   ? data.endDate.replace("T", " ").slice(0, 16)   : undefined,
     maxParticipants: data.maxParticipants,
-    creatorId:       data.creatorId,
     sampleCodes,
     judgeCode,
     judgeLanguage,

@@ -113,7 +113,11 @@ api.interceptors.request.use((config) => {
 applyAuthInterceptor(api);
 
 export const submitCode = async (payload: SubmitRequest): Promise<SubmitResponse> => {
-  const response = await api.post<SubmitResponse>("/api/code/submit/codebattle", payload);
+  const response = await api.post<SubmitResponse>("/api/code/submit/codebattle", {
+    contestId: Number(payload.problemId),
+    language: payload.language.toUpperCase(),
+    sourceCode: payload.sourceCode,
+  });
   return response.data;
 };
 
@@ -133,62 +137,53 @@ export const getContestList = async (
 
 // ── 대회 상세 조회 — GET /api/contests/{contestId} ──
 export const getContestDetail = async (contestId: number): Promise<ContestDetail> => {
-  const { data } = await api.get<ContestDetail>(`/api/contests/${contestId}`);
-  return data;
+  const { data } = await api.get<Omit<ContestDetail, "certification"> & { isCertified: boolean }>(`/api/contests/${contestId}`);
+  return { ...data, certification: data.isCertified };
 };
 
 export interface ContestMatchResult {
   aiId: number;
-  status: "WIN" | "LOSE" | "DRAW";
+  status: "WIN" | "LOSS" | "DRAW";
   log: string;
 }
 
 export interface ContestSubmissionResponse {
   submissionId: number;
-  createdAt: string;
+  code: string;
   result: ContestMatchResult;
 }
 
-// ── 대회 참가 — POST /api/contests/{contestId}/join?email={email} ──
-export const joinContest = async (contestId: number, email: string): Promise<void> => {
-  await api.post(`/api/contests/${contestId}/join`, null, { params: { email } });
+// ── 대회 참가 — POST /api/contests/{contestId}/join ──
+export const joinContest = async (contestId: number): Promise<void> => {
+  await api.post(`/api/contests/${contestId}/join`);
 };
 
-// ── 내 제출 목록 조회 — GET /api/contests/{contestId}/{targetUserId} ──
+// ── 내 제출 목록 조회 — GET /api/contests/{contestId}/mySubmission ──
 export const getMyBattleSubmissions = async (
-  contestId: number,
-  targetUserId: string
+  contestId: number
 ): Promise<ContestSubmissionResponse[]> => {
   const response = await api.get<ContestSubmissionResponse[]>(
-    `/api/contests/${contestId}/${targetUserId}`
+    `/api/contests/${contestId}/mySubmission`
   );
   return response.data;
 };
 
-// ── 제출 코드 조회 — GET /api/code/submission/{submissionId} ──
-export interface SubmissionCode {
-  submissionId: number;
-  language: string;
-  code: string;
-  result: string;
-  createdAt: string;
-}
-
-export const getSubmissionCode = async (submissionId: number): Promise<SubmissionCode> => {
-  const { data } = await api.get<SubmissionCode>(`/api/code/submission/${submissionId}`);
+// ── 제출 코드 조회 — GET /api/code/submit/{submissionId} ──
+export const getSubmissionCode = async (submissionId: number): Promise<string> => {
+  const { data } = await api.get<string>(`/api/code/submit/${submissionId}`);
   return data;
 };
 
-// ── 코드 선택(토너먼트 출전) — POST /api/code/submit/codebattle/{contestId}/codeSelect ──
+// ── 코드 선택 — POST /api/code/submit/contest/{contestId}/codeSelect ──
 export const selectSubmissionCode = async (contestId: number, submissionId: number): Promise<void> => {
-  await api.post(`/api/code/submit/codebattle/${contestId}/codeSelect`, { submissionId });
+  await api.post(`/api/code/submit/contest/${contestId}/codeSelect`, { submissionId });
 };
 
-// ── 선택된 출전 코드 조회 — GET /api/code/submit/{contestId}/getMySelect ──
+// ── 선택된 출전 코드 조회 — GET /api/code/submit/{contestId} ──
 // 백엔드: 200 + Long(숫자) | 200 + null(선택 없음) | 401(비로그인)
 export const getMySelectedSubmission = async (contestId: number): Promise<number | null> => {
   try {
-    const { data } = await api.get<number | null>(`/api/code/submit/${contestId}/getMySelect`);
+    const { data } = await api.get<number | null>(`/api/code/submit/${contestId}`);
     return data ?? null;
   } catch (e: any) {
     if (e?.response?.status === 404 || e?.response?.status === 433) return null;
@@ -211,7 +206,7 @@ export const getContestSessions = async (contestId: number): Promise<ContestSess
   return data;
 };
 
-// ── 최종 결과 조회 — GET /api/contests/{contestId}/final-result ──
+// ── 최종 결과 조회 — GET /fullLeague/{contestId}/Result ──
 export interface FinalStanding {
   user_id: number;
   nickname_tag?: string;
@@ -229,20 +224,36 @@ export interface FinalResult {
 }
 
 export const getFinalResult = async (contestId: number): Promise<FinalResult> => {
-  const { data } = await api.get<FinalResult>(`/api/contests/${contestId}/final-result`);
-  return data;
+  const { data } = await api.get<{
+    totalParticipants: number;
+    nickname: Record<string, string>;
+    finalStandings: Array<{ userId: number; wins: number; draws: number; losses: number; rank: number; points: number; matchIds: number[] }>;
+  }>(`/fullLeague/${contestId}/Result`);
+  return {
+    total_participants: data.totalParticipants,
+    "final-standings": data.finalStandings.map(standing => ({
+      user_id: standing.userId,
+      nickname_tag: data.nickname?.[standing.userId],
+      wins: standing.wins,
+      draws: standing.draws,
+      losses: standing.losses,
+      rank: standing.rank,
+      points: standing.points,
+      match_ids: standing.matchIds,
+    })),
+  };
 };
 
 // ── 프로필 조회 — GET /api/profile/me ──
 export const getMyProfile = async (): Promise<UserProfile> => {
-  const { data } = await api.get<UserProfile>("/api/profile/me");
-  return data;
+  const { data } = await api.get<UserProfile & { image: string }>("/api/profile/me");
+  return { ...data, imageUrl: data.image };
 };
 
 // ── 프로필 수정 — PATCH /api/profile/me ──
 export const updateMyProfile = async (patch: UserProfilePatch): Promise<UserProfile> => {
-  const { data } = await api.patch<UserProfile>("/api/profile/me", patch);
-  return data;
+  const { data } = await api.patch<UserProfile & { image: string }>("/api/profile/me", patch);
+  return { ...data, imageUrl: data.image };
 };
 
 // ── 세션 리더보드 — GET /api/contests/{contestId}/sessionLeaderBoard ──
@@ -273,17 +284,15 @@ export const getSwissMatchLog = async (contestId: number, matchId: number): Prom
   return data;
 };
 
-// ── 풀리그 매치 로그 — GET /api/contests/{contestId}/fullLeague/viewMatchLog/{matchId} ──
-// 서버가 plain string 또는 { log: string } 두 형태로 응답할 수 있어 양쪽을 모두 처리
+// ── 풀리그 매치 로그 — GET /fullLeague/{contestId}/viewMatchLog/{matchId} ──
 export const getFullLeagueMatchLog = async (contestId: number, matchId: number): Promise<string> => {
-  const { data } = await api.get<any>(`/api/contests/${contestId}/fullLeague/viewMatchLog/${matchId}`);
-  return typeof data === "string" ? data : (data?.log ?? "");
+  const { data } = await api.get<string>(`/fullLeague/${contestId}/viewMatchLog/${matchId}`);
+  return data;
 };
 
-// ── 검수 코드 대결 — POST /api/code/submit/test (결과는 SSE test_result 이벤트로 수신) ──
+// ── 검수 코드 대결 — POST /api/code/verify (결과는 SSE test_result 이벤트로 수신) ──
 export const reviewContest = async (
-  userId: string,
-  problemId: string,
+  contestId: number,
   language1: string,
   language2: string,
   sourceCode1: string,
@@ -291,8 +300,8 @@ export const reviewContest = async (
   signal?: AbortSignal
 ): Promise<void> => {
   await api.post(
-    `/api/code/submit/test`,
-    { userId, problemId, language1, language2, sourceCode1, sourceCode2 },
+    `/api/code/verify`,
+    { contestId, language1, language2, sourceCode1, sourceCode2 },
     { signal }
   );
 };

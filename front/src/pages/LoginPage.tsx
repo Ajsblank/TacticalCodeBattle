@@ -23,13 +23,13 @@ const LoginPage: React.FC = () => {
     setSubmitting(true);
     try {
       const tokenData = await loginApi({ email, password });
-      const uid = getUserId() ?? tokenData.userId;
+      const uid = getUserId() ?? String(tokenData.userId);
       setUsername(email);
       login(
         { id: uid ?? email, username: email, email },
         tokenData.joinedContests  ?? [],
-        tokenData.hostedContests  ?? [],
-        tokenData.createdContests ?? []
+        tokenData.reviewContests  ?? [],
+        tokenData.hostedContests  ?? []
       );
       // 로그인 직후 프로필 조회 → 로그아웃 전까지 localStorage에서 재사용 (API 재호출 없음)
       getMyProfile().then(setMyProfileCache).catch(() => {});

@@ -28,6 +28,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.asap.server.domain.CodeBattleContest;
+import com.asap.server.domain.ContestReviewer;
 import com.asap.server.domain.Users;
 import com.asap.server.dto.request.CreateCertifiedContestRequest;
 import com.asap.server.dto.request.CreateUncertifiedContestRequest;
@@ -62,8 +63,6 @@ class ContestServiceTest {
         private usersRepository userRepository;
         @Mock
         private ContestRunService contestRun;
-        @Mock
-        private ContestReviewerRepository contestReviewerRepository;
         @Mock
         private CodeBattleMatchRepository matchRepository;
         @Mock
@@ -191,7 +190,10 @@ class ContestServiceTest {
                 ArgumentCaptor<CodeBattleContest> captor = ArgumentCaptor.forClass(CodeBattleContest.class);
                 verify(contestRepository).save(captor.capture());
                 assertThat(captor.getValue().getIsCertified()).isTrue();
-                verify(reviewerRepository).save(any());
+                ArgumentCaptor<ContestReviewer> reviewerCaptor = ArgumentCaptor.forClass(ContestReviewer.class);
+                verify(reviewerRepository).save(reviewerCaptor.capture());
+                assertThat(reviewerCaptor.getValue().getContest()).isSameAs(testContest);
+                assertThat(reviewerCaptor.getValue().getReviewerEmail()).isEqualTo("reviewer@test.com");
                 verifyNoInteractions(contestRun);
                 TransactionSynchronizationManager.getSynchronizations().forEach(sync -> sync.afterCommit());
                 verify(contestRun).initSwissContest(1L);

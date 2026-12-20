@@ -125,11 +125,11 @@ export interface LoginRequest {
 export interface TokenResponse {
   accessToken: string;
   refreshToken: string;
-  userId: string;
+  userId: number;
   sessionId?: string;
   joinedContests?: number[];
   hostedContests?: number[];
-  createdContests?: number[];
+  reviewContests?: number[];
 }
 
 // ──────────────────────────────────────────
@@ -152,7 +152,7 @@ export const loginApi = async (body: LoginRequest): Promise<TokenResponse> => {
   const { data } = await api.post<TokenResponse>("/api/auth/login", body);
   setAccessToken(data.accessToken);
   saveRefreshToken(data.refreshToken);
-  setUserId(data.userId);
+  setUserId(String(data.userId));
   setSessionId(data.sessionId ?? null);   // 백엔드가 발급한 세션 ID 보관(로그아웃 시 사용)
   return data;
 };
@@ -178,19 +178,6 @@ export const refreshTokenApi = async (): Promise<string> => {
 };
 
 export const signOutApi = async (password: string): Promise<void> => {
-  await api.patch("/api/auth/signout", { password });
+  await api.post("/api/auth/withdraw", { password });
   clearTokens();
-};
-
-export const tempSignupApi = async (email: string, nickname: string): Promise<void> => {
-  await api.post("/api/auth/temp-signup", { email, nickname });
-};
-
-export const autoLoginApi = async (token: string): Promise<TokenResponse> => {
-  const { data } = await api.post<TokenResponse>("/api/auth/auto-login", { token });
-  setAccessToken(data.accessToken);
-  saveRefreshToken(data.refreshToken);
-  setUserId(String(data.userId));
-  setSessionId(data.sessionId ?? null);
-  return data;
 };

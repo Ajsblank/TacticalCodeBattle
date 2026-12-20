@@ -25,7 +25,7 @@ jest.mock('./authApi', () => ({
   applyAuthInterceptor: jest.fn(),
 }));
 
-import { extToLanguage, patchContest, createContest, modifyContest } from './contestApi';
+import { extToLanguage, patchContest, createContest, createCertifiedContest, modifyContest } from './contestApi';
 
 const mockApi = (global as any).__mockContestAxios as {
   post: jest.Mock;
@@ -58,7 +58,7 @@ describe('extToLanguage()', () => {
     ['main.cpp',  'CPP'],
     ['main.cc',   'CPP'],
     ['main.cxx',  'CPP'],
-    ['main.c',    'CPP'],
+    ['main.c',    'C'],
     ['Main.java', 'JAVA'],
     ['sol.py',    'PYTHON'],
     ['app.js',    'JAVASCRIPT'],
@@ -89,27 +89,36 @@ describe('extToLanguage()', () => {
 
 // ─────────────────────────────────────────────────────────
 describe('patchContest()', () => {
-  it('isCertified 기본값(false)이면 uncertified URL로 PATCH 요청한다', async () => {
-    mockApi.patch.mockResolvedValue({});
+  it('인증 여부와 관계없이 통합 수정 URL로 PATCH 요청한다', async () => {
+    mockApi.patch.mockResolvedValue({ data: { isCertified: false } });
     await patchContest(1, { title: '수정 제목' });
     expect(mockApi.patch).toHaveBeenCalledWith(
-      '/api/contests/1/modify/uncertified',
-      { title: '수정 제목' }
+      '/api/contests/1/modify',
+      { title: '수정 제목', sampleCodes: [], exampleAiCodes: [] }
     );
   });
 
-  it('isCertified=true이면 certified URL로 PATCH 요청한다', async () => {
-    mockApi.patch.mockResolvedValue({});
+  it('백엔드에서 수정하지 않는 상태는 전송하지 않는다', async () => {
+    mockApi.patch.mockResolvedValue({ data: { isCertified: true } });
     await patchContest(2, { status: 'RUNNING' }, true);
     expect(mockApi.patch).toHaveBeenCalledWith(
-      '/api/contests/2/modify/certified',
-      { status: 'RUNNING' }
+      '/api/contests/2/modify',
+      { sampleCodes: [], exampleAiCodes: [] }
     );
   });
 
   it('API 실패 시 에러를 전파한다', async () => {
     mockApi.patch.mockRejectedValue(new Error('권한 없음'));
     await expect(patchContest(1, {})).rejects.toThrow('권한 없음');
+  });
+
+  it('샘플 언어를 유지하고 서버가 저장한 결과를 반환한다', async () => {
+    mockApi.patch.mockResolvedValue({ data: { isCertified: true, title: '서버 제목' } });
+    const result = await patchContest(1, { sampleCode: 'code', sampleLanguage: 'PYTHON' }, true);
+    expect(mockApi.patch).toHaveBeenCalledWith('/api/contests/1/modify', {
+      sampleCodes: [{ code: 'code', language: 'PYTHON' }], exampleAiCodes: [],
+    });
+    expect(result).toMatchObject({ title: '서버 제목', certification: true });
   });
 });
 
@@ -125,19 +134,20 @@ describe('modifyContest() - 날짜 포맷 및 필드 처리', () => {
     maxParticipants: 50,
   };
 
-  it('startDate/endDate의 T를 공백으로 바꾸고 분 단위까지만 포함한다', async () => {
+  it('백엔드에서 수정하지 않는 일정은 전송하지 않는다', async () => {
     mockApi.patch.mockResolvedValue({});
     await modifyContest(1, baseData);
     const body = mockApi.patch.mock.calls[0][1];
-    expect(body.startDate).toBe('2026-01-15 09:30');
-    expect(body.endDate).toBe('2026-12-31 23:59');
+    expect(body).not.toHaveProperty('startDate');
+    expect(body).not.toHaveProperty('endDate');
   });
 
   it('파일이 없으면 해당 필드를 body에 포함하지 않는다', async () => {
     mockApi.patch.mockResolvedValue({});
     await modifyContest(1, baseData);
     const body = mockApi.patch.mock.calls[0][1];
-    expect(body).not.toHaveProperty('sampleCode');
+    expect(body.sampleCodes).toEqual([]);
+    expect(body.exampleAiCodes).toEqual([]);
     expect(body).not.toHaveProperty('judgeCode');
     expect(body).not.toHaveProperty('visualizationHtml');
     expect(body).not.toHaveProperty('soloPlayHtml');
@@ -147,7 +157,7 @@ describe('modifyContest() - 날짜 포맷 및 필드 처리', () => {
     mockApi.patch.mockResolvedValue({});
     await modifyContest(1, { ...baseData, sampleCode: makeFile('def main(): pass', 'sample.py') });
     const body = mockApi.patch.mock.calls[0][1];
-    expect(body.sampleCode).toBe('def main(): pass');
+    expect(body.sampleCodes).toEqual([{ code: 'def main(): pass', language: 'PYTHON' }]);
   });
 
   it('reviewerEmails가 전달되면 body에 포함한다', async () => {
@@ -197,6 +207,8 @@ describe('createContest()', () => {
     expect(body.sampleCodes[0]).toEqual({ code: 'sample code', language: 'PYTHON' });
     expect(body.judgeCode).toBe('judge code');
     expect(body.judgeLanguage).toBe('CPP');
+    expect(body).not.toHaveProperty('creatorId');
+    expect(body).not.toHaveProperty('certification');
   });
 
   it('visualizationHtml/soloPlayHtml이 null이면 body에 포함되지 않는다', async () => {
@@ -255,5 +267,18 @@ describe('createContest()', () => {
       judgeCode: makeFile('judge', 'judge.cpp'),
     });
     expect(mockApi.post.mock.calls[0][0]).toBe('/api/contests/create/uncertified');
+  });
+
+  it('인증 대회 생성 시 검수자 목록을 함께 전송한다', async () => {
+    mockApi.post.mockResolvedValue({ data: { id: 2 } });
+    const result = await createCertifiedContest({
+      ...baseContest,
+      certification: true,
+      sampleCodes: [makeFile('code', 'sample.py')],
+      judgeCode: makeFile('judge', 'judge.cpp'),
+    }, ['reviewer@test.com']);
+    expect(result.id).toBe(2);
+    expect(mockApi.post).toHaveBeenCalledWith('/api/contests/create/certified',
+      expect.objectContaining({ reviewerEmails: ['reviewer@test.com'] }));
   });
 });

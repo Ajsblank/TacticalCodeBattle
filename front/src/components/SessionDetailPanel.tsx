@@ -22,7 +22,7 @@ export interface SessionRound {
 
 export interface SessionPayload {
   session_number: number;
-  status: "RUNNING" | "FINISHED" | "END";
+  status: "RUNNING" | "FINISHED" | "END" | "ENDED";
   total_rounds: number;
   participants?: Record<string, string>;
   rounds: SessionRound[];
@@ -75,7 +75,7 @@ const SessionDetailPanel: React.FC<Props> = ({ contestId, sessionNumber, onBack,
       try {
         const parsed = JSON.parse(e.data) as SessionPayload;
         setPayload(parsed);
-        if (parsed.status === "END" || parsed.status === "FINISHED") {
+        if (parsed.status === "END" || parsed.status === "ENDED" || parsed.status === "FINISHED") {
           es.close();
           setSseStatus("disconnected");
         }
@@ -108,7 +108,7 @@ const SessionDetailPanel: React.FC<Props> = ({ contestId, sessionNumber, onBack,
           Session {sessionNumber}
           {payload && (
             <span style={{ fontSize: "0.8rem", color: "#6b7280", marginLeft: 8 }}>
-              ({(payload.status === "END" || payload.status === "FINISHED") ? "종료" : "진행 중"} · {payload.total_rounds}라운드)
+              ({(payload.status === "END" || payload.status === "ENDED" || payload.status === "FINISHED") ? "종료" : "진행 중"} · {payload.total_rounds}라운드)
             </span>
           )}
         </span>

@@ -25,7 +25,7 @@ type SubmitStatus = "idle" | "submitting" | "success" | "error";
 
 export interface LocalSubmission {
   submissionId?: number;        // 서버 ID (SSE summary 수신 후 채워짐)
-  submittedAt: Date;
+  submittedAt: Date | null;
   language: string;
   success: boolean;
   message: string;
@@ -108,7 +108,7 @@ const SubmitPage: React.FC = () => {
 
   const isJoined = joinedContestIds.includes(problemId) || joinStatus === "joined";
 
-  const isContestEnded = contestDetail?.status === "END" || contestDetail?.status === "CANCELED";
+  const isContestEnded = contestDetail?.status === "ENDED" || contestDetail?.status === "CANCELED";
 
   const TAB_LIST: TabDef[] = [
     ...BASE_TAB_LIST,
@@ -134,9 +134,7 @@ const SubmitPage: React.FC = () => {
   const [pendingJoinOnLogin, setPendingJoinOnLogin] = useState(false);
   const [showJoinSuccessPopup, setShowJoinSuccessPopup] = useState(false);
 
-  // TODO: 백엔드에서 contestDetail.creatorId 반환 구현 후 아래 주석 해제
-  // const isOwner = !!user && !!contestDetail && user.id === contestDetail.creatorId;
-  const isOwner = false;
+  const isOwner = !!user && !!contestDetail && user.id === String(contestDetail.creator_id);
 
   // 대회 상세 조회
   useEffect(() => {
@@ -165,7 +163,7 @@ const SubmitPage: React.FC = () => {
     setJoinStatus("joining");
     setJoinError("");
     try {
-      await joinContest(problemId, user.email ?? user.id);
+      await joinContest(problemId);
       setJoinStatus("joined");
       addJoinedContest(problemId);
       setShowJoinSuccessPopup(true);

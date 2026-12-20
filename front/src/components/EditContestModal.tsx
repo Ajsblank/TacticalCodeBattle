@@ -15,7 +15,7 @@ const STATUS_OPTIONS: { value: ContestStatus; label: string }[] = [
   { value: "PLANNED", label: "예정" },
   { value: "RUNNING", label: "진행 중" },
   { value: "PAUSED",  label: "일시 정지" },
-  { value: "END",     label: "종료" },
+  { value: "ENDED",   label: "종료" },
 ];
 
 // "YYYY-MM-DD HH:MM" → datetime-local input 값 "YYYY-MM-DDTHH:MM"
@@ -24,21 +24,16 @@ function toInputDatetime(dt: string): string {
   return dt.replace(" ", "T").slice(0, 16);
 }
 
-// datetime-local 값 "YYYY-MM-DDTHH:MM" → API 형식 "YYYY-MM-DD HH:MM"
-function toApiDatetime(dt: string): string {
-  return dt.replace("T", " ");
-}
-
 const EditContestModal: React.FC<Props> = ({ contestId, initial, onClose, onSaved }) => {
   const [title, setTitle]                 = useState(initial.title);
   const [description, setDescription]     = useState(initial.description);
-  const [certification, setCertification] = useState(initial.certification);
+  const [certification]                   = useState(initial.certification);
   const [timeLimitSec, setTimeLimitSec]   = useState(String(initial.timeLimitSec));
   const [memoryLimitMb, setMemoryLimitMb] = useState(String(initial.memoryLimitMb));
   const [maxParticipants, setMaxParticipants] = useState(String(initial.maxParticipants));
-  const [status, setStatus]               = useState<ContestStatus>(initial.status as ContestStatus);
-  const [startDate, setStartDate]         = useState(toInputDatetime(initial.startDate));
-  const [endDate, setEndDate]             = useState(toInputDatetime(initial.endDate));
+  const [status]                          = useState<ContestStatus>(initial.status as ContestStatus);
+  const [startDate]                       = useState(toInputDatetime(initial.startDate));
+  const [endDate]                         = useState(toInputDatetime(initial.endDate));
   const [sampleCode, setExampleCode]     = useState(initial.sampleCodes?.[0]?.code ?? "");
   const [judgeCode, setJudgeCode]         = useState("");
   const [judgeLanguage, setJudgeLanguage] = useState("CPP");
@@ -62,6 +57,7 @@ const EditContestModal: React.FC<Props> = ({ contestId, initial, onClose, onSave
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) { setError("제목을 입력해주세요."); return; }
+    if (!structureLocked && !sampleCode.trim()) { setError("예제 코드를 입력해주세요."); return; }
 
     setSaving(true);
     setError(null);
@@ -70,43 +66,23 @@ const EditContestModal: React.FC<Props> = ({ contestId, initial, onClose, onSave
     const payload: PatchContestData = structureLocked
       ? {
           description: description.trim(),
-          status,
-          endDate:     endDate ? toApiDatetime(endDate) : undefined,
           ...(certification && { reviewerEmails }),
         }
       : {
           title:           title.trim(),
           description:     description.trim(),
-          certification,
           timeLimitSec:    Number(timeLimitSec),
           memoryLimitMb:   Number(memoryLimitMb),
           maxParticipants: Number(maxParticipants),
-          status,
-          startDate:       startDate ? toApiDatetime(startDate) : undefined,
-          endDate:         endDate   ? toApiDatetime(endDate)   : undefined,
-          sampleCode:      sampleCode || undefined,
+          sampleCode:      sampleCode !== (initial.sampleCodes?.[0]?.code ?? "") ? sampleCode : undefined,
+          sampleLanguage:  initial.sampleCodes?.[0]?.language,
           judgeCode:       judgeCode.trim() || undefined,
           judgeLanguage:   judgeCode.trim() ? judgeLanguage : undefined,
           ...(certification && { reviewerEmails }),
         };
 
     try {
-      await patchContest(contestId, payload, certification);
-      // 부모는 {...prev, ...updated}로 병합하므로, 전송한(=변경된) 필드만 넘긴다.
-      const updated: Partial<ContestDetail> = {
-        description: payload.description,
-        status:      payload.status,
-      };
-      if (payload.endDate !== undefined) updated.endDate = payload.endDate;
-      if (!structureLocked) {
-        updated.title           = payload.title;
-        updated.certification   = payload.certification;
-        updated.timeLimitSec    = payload.timeLimitSec;
-        updated.memoryLimitMb   = payload.memoryLimitMb;
-        updated.maxParticipants = payload.maxParticipants;
-        if (payload.startDate !== undefined) updated.startDate = payload.startDate;
-        if (payload.sampleCode) updated.sampleCodes = [{ code: payload.sampleCode, language: "" }];
-      }
+      const updated = await patchContest(contestId, payload, certification);
       onSaved(updated);
       onClose();
     } catch (err: any) {
@@ -146,8 +122,8 @@ const EditContestModal: React.FC<Props> = ({ contestId, initial, onClose, onSave
 
           {/* 상태 */}
           <div className="ecm-field">
-            <label className="ecm-label">상태</label>
-            <select className="ecm-select" value={status} onChange={e => setStatus(e.target.value as ContestStatus)}>
+            <label className="ecm-label">상태 (수정 불가)</label>
+            <select className="ecm-select" value={status} disabled>
               {STATUS_OPTIONS.map(o => (
                 <option key={o.value} value={o.value}>{o.label}</option>
               ))}
@@ -157,12 +133,12 @@ const EditContestModal: React.FC<Props> = ({ contestId, initial, onClose, onSave
           {/* 날짜 */}
           <div className="ecm-row">
             <div className="ecm-field">
-              <label className="ecm-label">시작 일시</label>
-              <input className="ecm-input" type="datetime-local" value={startDate} onChange={e => setStartDate(e.target.value)} disabled={structureLocked} />
+              <label className="ecm-label">시작 일시 (수정 불가)</label>
+              <input className="ecm-input" type="datetime-local" value={startDate} disabled />
             </div>
             <div className="ecm-field">
-              <label className="ecm-label">종료 일시</label>
-              <input className="ecm-input" type="datetime-local" value={endDate} onChange={e => setEndDate(e.target.value)} />
+              <label className="ecm-label">종료 일시 (수정 불가)</label>
+              <input className="ecm-input" type="datetime-local" value={endDate} disabled />
             </div>
           </div>
 
@@ -184,7 +160,7 @@ const EditContestModal: React.FC<Props> = ({ contestId, initial, onClose, onSave
 
           {/* 인증 */}
           <div className="ecm-field ecm-field--inline">
-            <input id="ecm-cert" type="checkbox" checked={certification} onChange={e => setCertification(e.target.checked)} disabled={structureLocked} />
+            <input id="ecm-cert" type="checkbox" checked={certification} disabled />
             <label htmlFor="ecm-cert" className="ecm-label ecm-label--inline">인증 대회</label>
           </div>
 
@@ -201,11 +177,7 @@ const EditContestModal: React.FC<Props> = ({ contestId, initial, onClose, onSave
               <option value="CPP">C++</option>
               <option value="JAVA">Java</option>
               <option value="PYTHON">Python</option>
-              <option value="JAVASCRIPT">JavaScript</option>
-              <option value="TYPESCRIPT">TypeScript</option>
-              <option value="CSHARP">C#</option>
-              <option value="GO">Go</option>
-              <option value="RUST">Rust</option>
+              <option value="C">C</option>
             </select>
             <textarea className="ecm-textarea ecm-textarea--code" value={judgeCode} onChange={e => setJudgeCode(e.target.value)} placeholder="변경하지 않으면 비워두세요." spellCheck={false} disabled={structureLocked} />
           </div>

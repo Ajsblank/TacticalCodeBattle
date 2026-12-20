@@ -2,14 +2,14 @@ import React, { useState } from "react";
 import { useApp } from "../context/AppContext";
 import BattleTopNav from "../components/BattleTopNav";
 import Breadcrumb from "../components/Breadcrumb";
-import { getContestDraft } from "../contestDraft";
+import { clearContestDraft, getContestDraft } from "../contestDraft";
 import ContestSidebar from "../components/ContestSidebar";
-import { PAYMENT_AMOUNT, buildDraft, saveDraft, requestTossPayment } from "../api/paymentApi";
+import { createCertifiedContest } from "../api/contestApi";
 import "./AppLayout.css";
 import "./BattleCreateContestPage.css";
 
 const BattleCreateCertifiedPage: React.FC = () => {
-  const { user, navigate } = useApp();
+  const { user, navigate, addCreatedContest } = useApp();
 
   const hostEmail = user?.email ?? "";
   const [emails, setEmails] = useState<string[]>([]);
@@ -43,16 +43,13 @@ const BattleCreateCertifiedPage: React.FC = () => {
     setSubmitStatus("submitting");
     setErrorMsg("");
     try {
-      const orderId = "order-" + crypto.randomUUID();
-      const draft = await buildDraft(orderId, PAYMENT_AMOUNT.certified, {
-        ...contestFormDraft,
-        reviewerEmails,
-      });
-      saveDraft(draft);
-      await requestTossPayment(orderId, PAYMENT_AMOUNT.certified, "인증 대회 개최");
+      const result = await createCertifiedContest(contestFormDraft, reviewerEmails);
+      clearContestDraft();
+      addCreatedContest(result.id);
+      navigate("battle");
     } catch (err: any) {
       setSubmitStatus("error");
-      setErrorMsg(err?.message ?? "결제 요청 중 오류가 발생했습니다.");
+      setErrorMsg(typeof err?.response?.data === "string" ? err.response.data : (err?.message ?? "대회 생성 중 오류가 발생했습니다."));
     }
   };
 

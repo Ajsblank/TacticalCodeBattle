@@ -79,7 +79,7 @@ CREATE TABLE code_battle_contest (
     memory_limit_mb INTEGER NOT NULL,
     max_participants INTEGER NOT NULL,
     status status NOT NULL,
-    certification BOOLEAN NOT NULL,
+    is_certified BOOLEAN NOT NULL,
     judge_code TEXT,
     sample_code TEXT,
     visualization_html_url TEXT,
@@ -130,7 +130,8 @@ CREATE TABLE code_battle_match (
     user1_id BIGINT,
     user2_id BIGINT,
     winner_id BIGINT,
-    submission_id BIGINT,
+    user1_submission_id BIGINT,
+    user2_submission_id BIGINT,
     ai_order BIGINT,
     log TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -202,9 +203,7 @@ CREATE TABLE contest_result (
     created_at  TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     CONSTRAINT pk_contest_result PRIMARY KEY (id),
-    CONSTRAINT uk_contest_result_session UNIQUE (session_id),
-    CONSTRAINT fk_contest_result_session
-        FOREIGN KEY (session_id) REFERENCES contest_swiss_session (id)
+    CONSTRAINT uk_contest_result_session UNIQUE (session_id)
 );
 
 
@@ -451,7 +450,10 @@ ALTER TABLE ONLY code_battle_match
 ADD CONSTRAINT fk_match_winner FOREIGN KEY (winner_id) REFERENCES users (id);
 
 ALTER TABLE ONLY code_battle_match
-ADD CONSTRAINT fk_match_submission FOREIGN KEY (submission_id) REFERENCES code_battle_submission (id);
+ADD CONSTRAINT fk_match_submission1 FOREIGN KEY (user1_submission_id) REFERENCES code_battle_submission (id);
+
+ALTER TABLE ONLY code_battle_match
+ADD CONSTRAINT fk_match_submission2 FOREIGN KEY (user2_submission_id) REFERENCES code_battle_submission (id);
 
 ALTER TABLE ONLY code_battle_match
 ADD CONSTRAINT fk_match_contest FOREIGN KEY (contest_id) REFERENCES code_battle_contest (id) ON DELETE CASCADE;
@@ -479,3 +481,7 @@ ADD CONSTRAINT fk_swiss_round_session FOREIGN KEY (session_id) REFERENCES contes
 
 ALTER TABLE ONLY contest_swiss_match
 ADD CONSTRAINT fk_swiss_match_round FOREIGN KEY (round_id) REFERENCES contest_swiss_round (id) ON DELETE CASCADE;
+
+ALTER TABLE ONLY contest_result
+ADD CONSTRAINT fk_contest_result_session
+FOREIGN KEY (session_id) REFERENCES contest_swiss_session (id);

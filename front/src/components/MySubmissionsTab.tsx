@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { LocalSubmission } from "../pages/BattleSubmitPage";
 import { BattleMatchResult, SseStatus, getSseStatus, setStatusCallback } from "../api/sseApi";
-import { getMyBattleSubmissions, ContestSubmissionResponse, getSubmissionCode, SubmissionCode, selectSubmissionCode, getMySelectedSubmission } from "../api/codeBattleApi";
+import { getMyBattleSubmissions, ContestSubmissionResponse, getSubmissionCode, selectSubmissionCode, getMySelectedSubmission } from "../api/codeBattleApi";
 import Editor from "@monaco-editor/react";
 import "./MySubmissionsTab.css";
 
@@ -44,7 +44,8 @@ function parseMyResult(log: string): { label: string; cls: string } {
   return { label, cls };
 }
 
-function formatDate(d: Date | string): string {
+function formatDate(d: Date | string | null): string {
+  if (!d) return "제출 시각 정보 없음";
   const date = typeof d === "string" ? parseServerDate(d) : d;
   return date.toLocaleString("ko-KR", {
     year: "numeric", month: "2-digit", day: "2-digit",
@@ -59,11 +60,16 @@ function parseServerDate(s: string): Date {
   return new Date(s + "Z");
 }
 
+function compareSubmissions(a: LocalSubmission, b: LocalSubmission): number {
+  if (a.submittedAt && b.submittedAt) return a.submittedAt.getTime() - b.submittedAt.getTime();
+  if (a.submittedAt) return 1;
+  if (b.submittedAt) return -1;
+  return (a.submissionId ?? 0) - (b.submissionId ?? 0);
+}
+
 // 동일 submissionId를 가진 항목 그룹을 하나의 LocalSubmission으로 변환
 function serverGroupToLocal(group: ContestSubmissionResponse[], userId: string): LocalSubmission {
-  // 가장 오래된 항목의 시간을 제출 시간으로 사용
-  const sorted = [...group].sort((a, b) => parseServerDate(a.createdAt).getTime() - parseServerDate(b.createdAt).getTime());
-  const first = sorted[0];
+  const first = group[0];
 
   const matchMap = new Map<number, BattleMatchResult>();
   for (const item of group) {
@@ -82,7 +88,7 @@ function serverGroupToLocal(group: ContestSubmissionResponse[], userId: string):
 
   return {
     submissionId: first.submissionId,
-    submittedAt:  parseServerDate(first.createdAt),
+    submittedAt:  null,
     language: "",
     success:  true,
     message:  "",
@@ -174,7 +180,7 @@ function SubmissionItem({ sub, seqNum, userId, hasVisualization, onLogClick, sel
 
   // 제출 코드 조회 (submissionId 단위) — 매치 행의 "코드 확인" 버튼으로 토글
   const [codeOpen,    setCodeOpen]    = useState(false);
-  const [codeData,    setCodeData]    = useState<SubmissionCode | null>(null);
+  const [codeData,    setCodeData]    = useState<{ code: string; language: string } | null>(null);
   const [codeLoading, setCodeLoading] = useState(false);
   const [codeError,   setCodeError]   = useState<string | null>(null);
   const canShowCode = sub.submissionId != null;
@@ -186,7 +192,7 @@ function SubmissionItem({ sub, seqNum, userId, hasVisualization, onLogClick, sel
     setCodeLoading(true);
     setCodeError(null);
     getSubmissionCode(sub.submissionId)
-      .then(setCodeData)
+      .then(code => setCodeData({ code, language: sub.language }))
       .catch(() => setCodeError("코드를 불러오지 못했습니다."))
       .finally(() => setCodeLoading(false));
   };
@@ -428,7 +434,7 @@ const MySubmissionsTab: React.FC<Props> = ({
     setLoading(true);
     setError(null);
     try {
-      const data = await getMyBattleSubmissions(contestId, userId);
+      const data = await getMyBattleSubmissions(contestId);
       onLocalUpdate(prev => {
         // 서버 항목을 submissionId로 그룹화 → 각 그룹을 하나의 LocalSubmission으로 변환
         const grouped = new Map<number, ContestSubmissionResponse[]>();
@@ -439,26 +445,15 @@ const MySubmissionsTab: React.FC<Props> = ({
         }
         const serverItems = Array.from(grouped.values())
           .map(group => serverGroupToLocal(group, userId))
-          .sort((a, b) => b.submittedAt.getTime() - a.submittedAt.getTime());
+          .sort((a, b) => (b.submissionId ?? 0) - (a.submissionId ?? 0));
 
         // prev의 모든 항목(진행 중·완료 모두)을 순회하며 로컬 데이터를 보존
-        // submissionId가 없는 항목만 서버 항목과 시각 매칭해 ID를 보완
-        const MATCH_MS = 120_000;
         const accountedServerIds = new Set<number>();
 
         const updatedLocal = prev.map(local => {
           if (local.submissionId != null) {
             accountedServerIds.add(local.submissionId);
             return local; // ID 있음 → 로컬 데이터 그대로 유지 (SSE 결과 보존)
-          }
-          const matched = serverItems.find(s =>
-            s.submissionId != null &&
-            !accountedServerIds.has(s.submissionId!) &&
-            Math.abs(s.submittedAt.getTime() - local.submittedAt.getTime()) < MATCH_MS
-          );
-          if (matched?.submissionId != null) {
-            accountedServerIds.add(matched.submissionId);
-            return { ...local, submissionId: matched.submissionId }; // ID만 보완, 나머지 로컬 유지
           }
           return local;
         });
@@ -469,7 +464,7 @@ const MySubmissionsTab: React.FC<Props> = ({
         );
 
         return [...updatedLocal, ...historical]
-          .sort((a, b) => b.submittedAt.getTime() - a.submittedAt.getTime());
+          .sort((a, b) => compareSubmissions(b, a));
       });
     } catch (e: any) {
       setError(e.response?.data?.message ?? "데이터를 불러오지 못했습니다.");
@@ -494,8 +489,8 @@ const MySubmissionsTab: React.FC<Props> = ({
   // 정렬 적용 (내부 정렬 — localSubmissions 자체는 항상 최신순 유지)
   const sorted = [...localSubmissions].sort((a, b) =>
     sortOrder === "newest"
-      ? b.submittedAt.getTime() - a.submittedAt.getTime()
-      : a.submittedAt.getTime() - b.submittedAt.getTime()
+      ? compareSubmissions(b, a)
+      : compareSubmissions(a, b)
   );
   const total = sorted.length;
 
@@ -565,7 +560,7 @@ const MySubmissionsTab: React.FC<Props> = ({
               const seqNum = sortOrder === "newest" ? total - i : i + 1;
               return (
                 <SubmissionItem
-                  key={sub.submittedAt.toISOString()}
+                  key={sub.submissionId != null ? `server-${sub.submissionId}` : `local-${sub.submittedAt?.getTime()}-${i}`}
                   sub={sub}
                   seqNum={seqNum}
                   userId={userId}

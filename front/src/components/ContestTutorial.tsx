@@ -179,7 +179,7 @@ const STEPS: Step[] = [
     isComplete: s => s.previewOpened },
 
   { target: "create", placement: "top",
-    text: "마지막으로 **‘대회 생성’** 버튼을 눌러 개최를 완성합니다. (튜토리얼이므로 **실제로 개최되거나 결제되지는 않습니다**.)",
+    text: "마지막으로 **‘대회 생성’** 버튼을 눌러 개최를 완성합니다. (튜토리얼이므로 **실제로 개최되지는 않습니다**.)",
     hint: "대회 생성 버튼을 눌러보세요.",
     isComplete: s => s.created },
 

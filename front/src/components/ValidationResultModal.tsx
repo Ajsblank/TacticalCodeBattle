@@ -81,7 +81,7 @@ const ValidationResultModal: React.FC<ValidationResultModalProps> = ({
                 </p>
                 <p className="vrm-summary-desc">
                   {allPassed
-                    ? '모든 항목이 검증되었습니다. 결제로 진행할 수 있습니다.'
+                    ? '모든 항목이 검증되었습니다. 대회 생성을 진행할 수 있습니다.'
                     : `${failedItems.length}개 항목이 검증에 실패했습니다.`
                   }
                 </p>

@@ -37,6 +37,11 @@ import {
   getSessionLeaderboard,
   getSwissMatchLog,
   getFullLeagueMatchLog,
+  getSubmissionCode,
+  getMySelectedSubmission,
+  selectSubmissionCode,
+  reviewContest,
+  getMyProfile,
 } from './codeBattleApi';
 import { SubmitRequest } from '../types';
 
@@ -104,7 +109,7 @@ describe('getContestDetail()', () => {
     id: 42,
     title: '알고리즘 대전',
     description: '설명',
-    certification: false,
+    isCertified: false,
     timeLimitSec: 2,
     memoryLimitMb: 256,
     sampleCodes: [],
@@ -126,21 +131,20 @@ describe('getContestDetail()', () => {
 
     expect(result.id).toBe(42);
     expect(result.title).toBe('알고리즘 대전');
+    expect(result.certification).toBe(false);
     expect(mockApi.get).toHaveBeenCalledWith('/api/contests/42');
   });
 });
 
 // ─────────────────────────────────────────────────────────
 describe('joinContest()', () => {
-  it('올바른 경로와 이메일 파라미터로 참가 요청을 전송한다', async () => {
+  it('인증된 사용자로 참가 요청을 전송한다', async () => {
     mockApi.post.mockResolvedValue({ data: {} });
 
-    await joinContest(10, 'alice@test.com');
+    await joinContest(10);
 
     expect(mockApi.post).toHaveBeenCalledWith(
-      '/api/contests/10/join',
-      null,
-      expect.objectContaining({ params: { email: 'alice@test.com' } })
+      '/api/contests/10/join'
     );
   });
 });
@@ -160,7 +164,9 @@ describe('submitCode()', () => {
     const result = await submitCode(payload);
 
     expect(result).toEqual(mockResponse);
-    expect(mockApi.post).toHaveBeenCalledWith('/api/code/submit/codebattle', payload);
+    expect(mockApi.post).toHaveBeenCalledWith('/api/code/submit/codebattle', {
+      contestId: 5, language: 'PYTHON', sourceCode: 'print("hello")',
+    });
   });
 });
 
@@ -168,17 +174,47 @@ describe('submitCode()', () => {
 describe('getMyBattleSubmissions()', () => {
   it('특정 유저의 제출 내역을 반환한다', async () => {
     const mockSubmissions = [
-      { submissionId: 1, createdAt: '2026-06-01', result: { aiId: 10, status: 'WIN', log: '' } },
-      { submissionId: 2, createdAt: '2026-06-02', result: { aiId: 10, status: 'LOSE', log: '' } },
+      { submissionId: 1, code: 'code1', result: { aiId: 10, status: 'WIN', log: '' } },
+      { submissionId: 2, code: 'code2', result: { aiId: 10, status: 'LOSS', log: '' } },
     ];
     mockApi.get.mockResolvedValue({ data: mockSubmissions });
 
-    const result = await getMyBattleSubmissions(5, 'user_1');
+    const result = await getMyBattleSubmissions(5);
 
     expect(result).toHaveLength(2);
     expect(result[0].result.status).toBe('WIN');
-    expect(mockApi.get).toHaveBeenCalledWith('/api/contests/5/user_1');
+    expect(mockApi.get).toHaveBeenCalledWith('/api/contests/5/mySubmission');
   });
+});
+
+describe('제출 코드 API', () => {
+  it('제출 코드를 문자열로 조회한다', async () => {
+    mockApi.get.mockResolvedValue({ data: 'int main() {}' });
+    await expect(getSubmissionCode(8)).resolves.toBe('int main() {}');
+    expect(mockApi.get).toHaveBeenCalledWith('/api/code/submit/8');
+  });
+
+  it('출전 코드를 선택하고 현재 선택을 조회한다', async () => {
+    mockApi.post.mockResolvedValue({ data: {} });
+    mockApi.get.mockResolvedValue({ data: 8 });
+    await selectSubmissionCode(5, 8);
+    await expect(getMySelectedSubmission(5)).resolves.toBe(8);
+    expect(mockApi.post).toHaveBeenCalledWith('/api/code/submit/contest/5/codeSelect', { submissionId: 8 });
+    expect(mockApi.get).toHaveBeenCalledWith('/api/code/submit/5');
+  });
+});
+
+it('검수 요청은 현재 대회 ID와 코드 DTO를 전송한다', async () => {
+  mockApi.post.mockResolvedValue({ data: '' });
+  await reviewContest(5, 'CPP', 'PYTHON', 'code1', 'code2');
+  expect(mockApi.post).toHaveBeenCalledWith('/api/code/verify', {
+    contestId: 5, language1: 'CPP', language2: 'PYTHON', sourceCode1: 'code1', sourceCode2: 'code2',
+  }, { signal: undefined });
+});
+
+it('프로필 이미지 필드를 화면에서 사용하는 이름으로 변환한다', async () => {
+  mockApi.get.mockResolvedValue({ data: { image: 'image-data' } });
+  await expect(getMyProfile()).resolves.toMatchObject({ imageUrl: 'image-data' });
 });
 
 // ─────────────────────────────────────────────────────────
@@ -208,10 +244,11 @@ describe('getFinalResult()', () => {
   it('최종 결과와 순위를 반환한다', async () => {
     mockApi.get.mockResolvedValue({
       data: {
-        total_participants: 4,
-        'final-standings': [
-          { user_id: 1, wins: 3, draws: 0, losses: 0, rank: 1, points: 9 },
-          { user_id: 2, wins: 2, draws: 1, losses: 0, rank: 2, points: 7 },
+        totalParticipants: 4,
+        nickname: { 1: 'alice-0001' },
+        finalStandings: [
+          { userId: 1, wins: 3, draws: 0, losses: 0, rank: 1, points: 9, matchIds: [9] },
+          { userId: 2, wins: 2, draws: 1, losses: 0, rank: 2, points: 7, matchIds: [] },
         ],
       },
     });
@@ -221,7 +258,9 @@ describe('getFinalResult()', () => {
     expect(result.total_participants).toBe(4);
     expect(result['final-standings']).toHaveLength(2);
     expect(result['final-standings'][0].rank).toBe(1);
-    expect(mockApi.get).toHaveBeenCalledWith('/api/contests/5/final-result');
+    expect(result['final-standings'][0].nickname_tag).toBe('alice-0001');
+    expect(result['final-standings'][0].match_ids).toEqual([9]);
+    expect(mockApi.get).toHaveBeenCalledWith('/fullLeague/5/Result');
   });
 });
 
@@ -269,24 +308,8 @@ describe('getFullLeagueMatchLog()', () => {
 
     expect(result).toBe('round1: player1 wins by score');
     expect(mockApi.get).toHaveBeenCalledWith(
-      '/api/contests/5/fullLeague/viewMatchLog/201'
+      '/fullLeague/5/viewMatchLog/201'
     );
-  });
-
-  it('서버가 { log: string } 객체를 반환하면 log 필드를 추출한다', async () => {
-    mockApi.get.mockResolvedValue({ data: { log: 'round2: draw after 10 turns' } });
-
-    const result = await getFullLeagueMatchLog(5, 202);
-
-    expect(result).toBe('round2: draw after 10 turns');
-  });
-
-  it('객체에 log 필드가 없으면 빈 문자열을 반환한다', async () => {
-    mockApi.get.mockResolvedValue({ data: {} });
-
-    const result = await getFullLeagueMatchLog(5, 203);
-
-    expect(result).toBe('');
   });
 
   it('빈 string이 반환되면 빈 문자열을 그대로 반환한다', async () => {

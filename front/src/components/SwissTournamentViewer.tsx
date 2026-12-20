@@ -545,7 +545,7 @@ const SwissTournamentViewer: React.FC<Props> = ({ payload, myUserId, contestId, 
   }
 
   const completedCount  = vRounds.filter(r => r.completed).length;
-  const sessionDone     = payload.status === "FINISHED" || payload.status === "END";
+  const sessionDone     = payload.status === "FINISHED" || payload.status === "END" || payload.status === "ENDED";
   const totalMatches    = payload.rounds.flatMap(r => r.matches).length;
   const resolvedMatches = payload.rounds.flatMap(r => r.matches).filter(m => m.winner !== null).length;
 

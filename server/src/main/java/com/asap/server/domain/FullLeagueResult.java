@@ -31,6 +31,7 @@ public class FullLeagueResult {
   @Column(name = "contest_id", nullable = false, unique = true)
   private Long contestId;
   
+  @JdbcTypeCode(SqlTypes.JSON)
   @Column(name ="final_result", nullable = false)
   private FinalResult result;
 

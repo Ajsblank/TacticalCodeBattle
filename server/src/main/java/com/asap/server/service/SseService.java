@@ -52,7 +52,7 @@ public class SseService {
     // 현재는 sse 풀 하나만 생성
     private final ScheduledExecutorService heartbeatScheduler = Executors.newScheduledThreadPool(1);
     private final ContestSwissSessionRepository sessionRepository;
-    private final SwissLeagueService swissService;
+    // private final SwissLeagueService swissService;
     private final CodeBattleParticipantRepository participantRepository;
     private final CommonService commonService;
 
@@ -362,7 +362,8 @@ public class SseService {
             case RUNNING -> {
                 // 캐시 없으면 DB에서 복원
                 if (getSessionState(contestId, session.getId()) == null) {
-                    swissService.restoreSessionState(contestId, session.getId());
+                    // 순환참조 임시 차단
+                    // swissService.restoreSessionState(contestId, session.getId());
                 }
                 log.info("[SSE 세션 구독] contestId={} sessionNumber={} sessionId={}",
                         contestId, sessionNumber, session.getId());

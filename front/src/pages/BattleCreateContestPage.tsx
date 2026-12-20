@@ -4,12 +4,8 @@ import mammoth from "mammoth";
 import { useApp } from "../context/AppContext";
 import BattleTopNav from "../components/BattleTopNav";
 import Breadcrumb from "../components/Breadcrumb";
-import { ContestStatus, AiCodeEntry, extToLanguage } from "../api/contestApi";
+import { ContestStatus, AiCodeEntry, createContest, extToLanguage } from "../api/contestApi";
 import { setContestDraft } from "../contestDraft";
-import {
-  PAYMENT_AMOUNT, buildDraft, saveDraft, requestTossPayment,
-  loadDraft, clearDraft, deserializeFile,
-} from "../api/paymentApi";
 import { validateContestCode, subscribeToValidationResults, unsubscribeFromValidationResults, ValidationResult } from "../api/validationApi";
 import { setTestResultCallback } from "../api/sseApi";
 import ContestSidebar from "../components/ContestSidebar";
@@ -67,7 +63,7 @@ const FileInput: React.FC<FileInputProps> = ({ label, required, accept, value, o
 };
 
 const BattleCreateContestPage: React.FC<{ tutorial?: boolean }> = ({ tutorial = false }) => {
-  const { user, navigate } = useApp();
+  const { user, navigate, addCreatedContest } = useApp();
 
   const [title, setTitle]                   = useState("");
   const [description, setDescription]       = useState("");
@@ -82,13 +78,13 @@ const BattleCreateContestPage: React.FC<{ tutorial?: boolean }> = ({ tutorial = 
   const [endDate, setEndDate]               = useState("");
   const [maxParticipants, setMaxParticipants] = useState<number>(100);
   const [certification, setCertification]   = useState<boolean>(false);
-  const [status, setStatus]                 = useState<ContestStatus>("PLANNED");
+  const [status]                            = useState<ContestStatus>("PLANNED");
 
   const [errorMsg, setErrorMsg]         = useState("");
   const [toastMessages, setToastMessages] = useState<string[]>([]);
   const [showPreview, setShowPreview]   = useState(false);
 
-  // 결제 확인 모달
+  // 생성 확인 모달
   const [showPayConfirm, setShowPayConfirm] = useState(false);
   const [payLoading,     setPayLoading]     = useState(false);
 
@@ -104,9 +100,6 @@ const BattleCreateContestPage: React.FC<{ tutorial?: boolean }> = ({ tutorial = 
 
 
 
-  // 결제 실패 후 복구 토스트
-  const [restoreToast, setRestoreToast] = useState(false);
-
   // 로딩 애니메이션 (점 깜박임)
   useEffect(() => {
     if (!isValidating) return;
@@ -115,36 +108,6 @@ const BattleCreateContestPage: React.FC<{ tutorial?: boolean }> = ({ tutorial = 
     }, 500);
     return () => clearInterval(interval);
   }, [isValidating]);
-
-  // 결제 실패 시 draft 복구
-  useEffect(() => {
-    const flag = sessionStorage.getItem("payment_fail_restore");
-    if (!flag) return;
-    sessionStorage.removeItem("payment_fail_restore");
-    const draft = loadDraft();
-    if (!draft) return;
-    setTitle(draft.title);
-    setDescription(draft.description);
-    setCertification(draft.certification);
-    setTimeLimitSec(draft.timeLimitSec);
-    setMemoryLimitMb(draft.memoryLimitMb);
-    setStatus(draft.status);
-    setStartDate(draft.startDate);
-    setEndDate(draft.endDate);
-    setMaxParticipants(draft.maxParticipants);
-    setSampleCodes(draft.sampleCodes.map(deserializeFile));
-    setJudgeCode(deserializeFile(draft.judgeCode));
-    setExampleAiCodes(draft.exampleAiCodes.map(e => ({
-      file: deserializeFile(e.file),
-      description: e.description,
-    })));
-    if (draft.visualizationHtml) setVisualizationHtml(deserializeFile(draft.visualizationHtml));
-    if (draft.soloPlayHtml)      setSoloPlayHtml(deserializeFile(draft.soloPlayHtml));
-    clearDraft();
-    setRestoreToast(true);
-    setTimeout(() => setRestoreToast(false), 4000);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   // ── 튜토리얼 모드 ──────────────────────────────────────────────────────────
   const [tutPreviewOpened, setTutPreviewOpened] = useState(false);
@@ -360,33 +323,30 @@ const BattleCreateContestPage: React.FC<{ tutorial?: boolean }> = ({ tutorial = 
     handleValidateAndCreate();
   };
 
-  // 비인증 — 결제 확인 모달 열기
+  // 비인증 — 생성 확인 모달 열기
   const handleSubmit = () => {
     const missing = validate(false);
     if (missing.length > 0) { setToastMessages(missing); return; }
     setShowPayConfirm(true);
   };
 
-  // 결제 진행 (임시저장 → Toss 결제 요청)
-  const handlePayment = async (isCertified: boolean, reviewerEmails?: string[]) => {
+  const handleCreate = async () => {
     if (payLoading || !judgeCode) return;
     setPayLoading(true);
+    setErrorMsg("");
     try {
-      const amount = isCertified ? PAYMENT_AMOUNT.certified : PAYMENT_AMOUNT.uncertified;
-      const orderId = "order-" + crypto.randomUUID();
-      const draft = await buildDraft(orderId, amount, {
-        certification: isCertified, creatorId: Number(user?.id ?? 0),
+      const result = await createContest({
+        certification: false, creatorId: Number(user?.id ?? 0),
         title: title.trim(), description: description.trim(),
         timeLimitSec, memoryLimitMb, status, startDate, endDate, maxParticipants,
         sampleCodes, judgeCode, exampleAiCodes, visualizationHtml, soloPlayHtml,
-        reviewerEmails,
       });
-      saveDraft(draft);
-      const orderName = isCertified ? "인증 대회 개최" : "비인증 대회 개최";
-      await requestTossPayment(orderId, amount, orderName);
+      addCreatedContest(result.id);
+      navigate("battle");
     } catch (err: any) {
+      setErrorMsg(typeof err?.response?.data === "string" ? err.response.data : (err?.message ?? "대회 생성 중 오류가 발생했습니다."));
+    } finally {
       setPayLoading(false);
-      setErrorMsg(err?.message ?? "결제 요청 중 오류가 발생했습니다.");
     }
   };
 
@@ -437,12 +397,6 @@ const BattleCreateContestPage: React.FC<{ tutorial?: boolean }> = ({ tutorial = 
   return (
     <div className={`cc-page${tutorial ? " cc-page--tutorial" : ""}`}>
       {toastMessages.length > 0 && <Toast messages={toastMessages} onClose={() => setToastMessages([])} />}
-      {restoreToast && (
-        <div className="cc-restore-toast">
-          결제가 취소되었습니다. 입력하신 내용이 복구되었으니 다시 시도해주세요.
-        </div>
-      )}
-
       {/* 검증 결과 모달 */}
       <ValidationResultModal
         isOpen={showValidation}
@@ -457,7 +411,7 @@ const BattleCreateContestPage: React.FC<{ tutorial?: boolean }> = ({ tutorial = 
         onRetry={handleRetryValidation}
       />
 
-      {/* 결제 확인 모달 */}
+      {/* 생성 확인 모달 */}
       {showPayConfirm && (
         <div
           className="cc-modal-overlay"
@@ -466,7 +420,7 @@ const BattleCreateContestPage: React.FC<{ tutorial?: boolean }> = ({ tutorial = 
         >
           <div className="cc-modal cc-pay-modal" onClick={e => e.stopPropagation()} onTouchEnd={e => e.stopPropagation()}>
             <div className="cc-pay-modal-header">
-              <span className="cc-pay-modal-title">결제 확인</span>
+              <span className="cc-pay-modal-title">대회 생성 확인</span>
               <span className={`cc-pay-badge${certification ? " cc-pay-badge--cert" : ""}`}>
                 {certification ? "인증 대회" : "비인증 대회"}
               </span>
@@ -491,13 +445,6 @@ const BattleCreateContestPage: React.FC<{ tutorial?: boolean }> = ({ tutorial = 
                   {startDate ? startDate.replace("T", " ") : "-"} ~ {endDate ? endDate.replace("T", " ") : "-"}
                 </span>
               </div>
-            </div>
-
-            <div className="cc-pay-amount">
-              <span>결제 금액</span>
-              <span className="cc-pay-amount-value">
-                {(certification ? PAYMENT_AMOUNT.certified : PAYMENT_AMOUNT.uncertified).toLocaleString()}원
-              </span>
             </div>
 
             {errorMsg && <p className="cc-error-msg">{errorMsg}</p>}
@@ -527,11 +474,11 @@ const BattleCreateContestPage: React.FC<{ tutorial?: boolean }> = ({ tutorial = 
                     setShowPayConfirm(false);
                     navigate("create-certified-contest");
                   } else {
-                    handlePayment(false); // 비인증 — 클릭 시점의 certification 값을 명시적으로 전달
+                    handleCreate();
                   }
                 }}
               >
-                {payLoading ? "처리 중..." : certification ? "다음 단계 (검수자 설정) →" : "결제 진행"}
+                {payLoading ? "처리 중..." : certification ? "다음 단계 (검수자 설정) →" : "대회 생성"}
               </button>
             </div>
           </div>
@@ -665,14 +612,14 @@ const BattleCreateContestPage: React.FC<{ tutorial?: boolean }> = ({ tutorial = 
                       </div>
                     )}
                     <label htmlFor="cc-sample-code-input" className="cc-reviewer-add">+ 샘플 코드 추가</label>
-                    <input key={sampleCodeInputKey} id="cc-sample-code-input" type="file" accept=".py,.cpp,.java,.js,.ts,.c,.cs,.go,.rs,.kt,.lua" multiple style={{ display: "none" }} onChange={(e) => handleSampleCodeAdd(e.target.files)} />
+                    <input key={sampleCodeInputKey} id="cc-sample-code-input" type="file" accept=".py,.cpp,.cc,.cxx,.java,.c" multiple style={{ display: "none" }} onChange={(e) => handleSampleCodeAdd(e.target.files)} />
                   </div>
 
                   <div data-tut="judge">
                     <FileInput
                       label="채점 코드"
                       required
-                      accept=".py,.cpp,.java,.js,.ts"
+                      accept=".py,.cpp,.cc,.cxx,.java,.c"
                       value={judgeCode}
                       onChange={(file) => {
                         setJudgeCode(file);
@@ -707,7 +654,7 @@ const BattleCreateContestPage: React.FC<{ tutorial?: boolean }> = ({ tutorial = 
                       </div>
                     )}
                     <label htmlFor="cc-ai-code-input" className="cc-reviewer-add">+ AI 코드 추가</label>
-                    <input key={aiCodeInputKey} id="cc-ai-code-input" type="file" accept=".py,.cpp,.java,.js,.ts,.c,.cs,.go,.rs,.kt,.lua" multiple style={{ display: "none" }} onChange={(e) => handleAICodeAdd(e.target.files)} />
+                    <input key={aiCodeInputKey} id="cc-ai-code-input" type="file" accept=".py,.cpp,.cc,.cxx,.java,.c" multiple style={{ display: "none" }} onChange={(e) => handleAICodeAdd(e.target.files)} />
                   </div>
                   </div>{/* /검증 중 비활성화 래퍼 */}
 
@@ -785,7 +732,7 @@ const BattleCreateContestPage: React.FC<{ tutorial?: boolean }> = ({ tutorial = 
                     <button type="button" className="cc-next-btn" onClick={handleNextStep}>다음 단계 (검수자 설정) →</button>
                   ) : (
                     <button type="button" className="cc-submit-btn" onClick={handleSubmit}>
-                      결제 후 생성
+                      대회 생성
                     </button>
                   )}
                   <button type="button" className="cc-cancel-btn" onClick={() => navigate("battle")}>취소</button>
@@ -795,19 +742,6 @@ const BattleCreateContestPage: React.FC<{ tutorial?: boolean }> = ({ tutorial = 
 
             {/* ── 체크리스트 + 비용 컬럼 ── */}
             <aside className="cc-checklist-col" data-tut="checklist">
-              {/* 비용 배너 — 튜토리얼에서는 숨김 */}
-              {!tutorial && (
-                <div className="cc-cost-banner">
-                  <span className="cc-cost-banner-label">결제 금액</span>
-                  <span className="cc-cost-banner-amount">
-                    {(certification ? PAYMENT_AMOUNT.certified : PAYMENT_AMOUNT.uncertified).toLocaleString()}
-                    <span className="cc-cost-banner-unit">원</span>
-                  </span>
-                  <span className="cc-cost-banner-type">
-                    {certification ? "인증 대회" : "비인증 대회"}
-                  </span>
-                </div>
-              )}
               <ContestSidebar
                 currentStep={1}
                 certification={certification}

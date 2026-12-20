@@ -206,7 +206,7 @@ const BattleSessionsTab: React.FC<Props> = ({ contestId, onSessionClick, isHostO
         <div className="bst-cards">
           {sessions.map(session => {
             const isRunning = session.status === "RUNNING";
-            const isEnded   = session.status === "END";
+            const isEnded   = session.status === "ENDED";
             const isLocked  = !isRunning && !isEnded;
             return (
               <div

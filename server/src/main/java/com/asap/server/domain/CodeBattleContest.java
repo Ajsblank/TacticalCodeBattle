@@ -62,7 +62,7 @@ public class CodeBattleContest {
   @Column(nullable = false, name = "status", columnDefinition = "status")
   private ContestStatus status;
 
-  @Column(nullable = false)
+  @Column(name="is_certified",nullable = false)
   private Boolean isCertified; // 인증 여부
 
   @Column(columnDefinition = "TEXT", name = "judge_code")

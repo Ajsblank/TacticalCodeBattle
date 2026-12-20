@@ -146,7 +146,7 @@ describe('loginApi()', () => {
       data: {
         accessToken: 'access_tok',
         refreshToken: 'refresh_tok',
-        userId: 'user_1',
+        userId: 7,
         sessionId: 'sess_xyz',
       },
     });
@@ -157,6 +157,7 @@ describe('loginApi()', () => {
     expect(getAccessToken()).toBe('access_tok');
     expect(getRefreshToken()).toBe('refresh_tok');
     expect(getSessionId()).toBe('sess_xyz');
+    expect(getUserId()).toBe('7');
     expect(mockApi.post).toHaveBeenCalledWith('/api/auth/login', {
       email: 'alice@test.com',
       password: 'pass',

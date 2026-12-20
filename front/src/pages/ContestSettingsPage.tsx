@@ -173,8 +173,6 @@ const ContestSettingsPage: React.FC = () => {
     const missing: string[] = [];
     if (!structureLocked && !title.trim()) missing.push("대회 이름");
     if (isDescEmpty(description))          missing.push("문제 설명");
-    if (!structureLocked && !startDate)    missing.push("시작 일시");
-    if (!endDate)                          missing.push("종료 일시");
     if (missing.length > 0) { setToastMessages(missing); return; }
 
     setSubmitStatus("submitting");
@@ -184,7 +182,6 @@ const ContestSettingsPage: React.FC = () => {
         // 대회 진행 중 — 문제 설명과 종료 일시만 수정 가능
         await patchContest(contestId!, {
           description: description.trim(),
-          endDate: endDate ? endDate.replace("T", " ").slice(0, 16) : undefined,
           ...(certification && { reviewerEmails }),
         }, certification);
       } else {
@@ -373,7 +370,7 @@ const ContestSettingsPage: React.FC = () => {
                   <h3 className="cc-section-title">코드 파일</h3>
                   <FileInput
                     label="샘플 코드"
-                    accept=".py,.cpp,.java,.js,.ts"
+                    accept=".py,.cpp,.cc,.cxx,.java,.c"
                     value={sampleCode}
                     onChange={setSampleCode}
                     hint={hasSampleCode ? " (현재 파일 있음 — 변경 시 업로드)" : undefined}
@@ -381,7 +378,7 @@ const ContestSettingsPage: React.FC = () => {
                   />
                   <FileInput
                     label="채점 코드"
-                    accept=".py,.cpp,.java,.js,.ts"
+                    accept=".py,.cpp,.cc,.cxx,.java,.c"
                     value={judgeCode}
                     onChange={setJudgeCode}
                     hint=" (변경 시 업로드)"
@@ -414,7 +411,7 @@ const ContestSettingsPage: React.FC = () => {
                           key={aiCodeInputKey}
                           id="cs-ai-code-input"
                           type="file"
-                          accept=".py,.cpp,.java,.js,.ts"
+                          accept=".py,.cpp,.cc,.cxx,.java,.c"
                           multiple
                           style={{ display: "none" }}
                           onChange={(e) => handleAiCodeAdd(e.target.files)}
@@ -450,12 +447,12 @@ const ContestSettingsPage: React.FC = () => {
                   <h3 className="cc-section-title">대회 설정</h3>
                   <div className="cc-row">
                     <div className="cc-field">
-                      <label className="cc-label">시작 일시 <Req show={!startDate} /></label>
-                      <input className="cc-input cc-input--date" type="datetime-local" value={startDate} onChange={(e) => setStartDate(e.target.value)} disabled={structureLocked} />
+                      <label className="cc-label">시작 일시 (수정 불가)</label>
+                      <input className="cc-input cc-input--date" type="datetime-local" value={startDate} disabled />
                     </div>
                     <div className="cc-field">
-                      <label className="cc-label">종료 일시 <Req show={!endDate} /></label>
-                      <input className="cc-input cc-input--date" type="datetime-local" value={endDate} onChange={(e) => setEndDate(e.target.value)} />
+                      <label className="cc-label">종료 일시 (수정 불가)</label>
+                      <input className="cc-input cc-input--date" type="datetime-local" value={endDate} disabled />
                     </div>
                   </div>
                   <div className="cc-field cc-field--narrow">

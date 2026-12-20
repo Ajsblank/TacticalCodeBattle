@@ -2,7 +2,6 @@ import React, { useState, useRef, useCallback, useEffect } from "react";
 import Editor from "@monaco-editor/react";
 import { reviewContest } from "../api/codeBattleApi";
 import { setTestResultCallback } from "../api/sseApi";
-import { useApp } from "../context/AppContext";
 import { Language } from "../types/index";
 import "./ReviewTab.css";
 
@@ -26,7 +25,6 @@ interface Props {
 }
 
 const ReviewTab: React.FC<Props> = ({ contestId, onLogClick }) => {
-  const { user } = useApp();
   const [lang1, setLang1] = useState<Language>("cpp");
   const [code1, setCode1] = useState(CODE_DEFAULTS["cpp"]);
   const [lang2, setLang2] = useState<Language>("cpp");
@@ -84,8 +82,7 @@ const ReviewTab: React.FC<Props> = ({ contestId, onLogClick }) => {
 
     try {
       await reviewContest(
-        String(user?.id ?? ""),
-        String(contestId),
+        contestId,
         lang1.toUpperCase(),
         lang2.toUpperCase(),
         code1,
@@ -105,7 +102,7 @@ const ReviewTab: React.FC<Props> = ({ contestId, onLogClick }) => {
       }
       setPhase("error");
     }
-  }, [contestId, code1, lang1, code2, lang2, phase, user]);
+  }, [contestId, code1, lang1, code2, lang2, phase]);
 
   const handleCancel = () => {
     abortRef.current?.abort();

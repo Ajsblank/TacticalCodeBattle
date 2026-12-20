@@ -179,7 +179,7 @@ const LeaderboardTab: React.FC<Props> = ({
       .then(sessions => {
         if (cancelled) return;
         const ended = sessions
-          .filter(s => s.status === "END")
+          .filter(s => s.status === "ENDED")
           .map(s => s.sessionNumber)
           .sort((a, b) => a - b);
         setAvailableSessions(ended);

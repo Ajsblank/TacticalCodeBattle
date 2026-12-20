@@ -686,7 +686,7 @@ function formatDate(iso: string): string {
 function statusCardClass(status?: string): string {
   if (status === "RUNNING")  return " bp-problem-card--running";
   if (status === "PLANNED")  return " bp-problem-card--planned";
-  if (status === "END")      return " bp-problem-card--ended";
+  if (status === "ENDED")    return " bp-problem-card--ended";
   if (status === "CANCELED") return " bp-problem-card--ended";
   if (status === "TEST")     return " bp-problem-card--test";
   return "";
@@ -708,8 +708,6 @@ const BattlePage: React.FC = () => {
   const [contests, setContests] = useState<ContestItem[]>([]);
   const [contestLoading, setContestLoading] = useState(false);
   const [contestError, setContestError] = useState<string | null>(null);
-  // 대회 개최 비용 안내 팝업
-  const [showCostPopup, setShowCostPopup] = useState(false);
   // 로그인 필요 팝업
   const [showLoginPopup, setShowLoginPopup] = useState(false);
 
@@ -749,7 +747,7 @@ const BattlePage: React.FC = () => {
     const action = localStorage.getItem("loginPendingAction");
     if (action === "create-contest") {
       localStorage.removeItem("loginPendingAction");
-      setShowCostPopup(true);
+      setShowTermsModal(true);
     }
   }, [user]);
 
@@ -802,7 +800,7 @@ const BattlePage: React.FC = () => {
   // 현재 대회 탭: 3일 미만 종료 또는 계획/진행 중
   function isCurrentProblem(c: ContestItem): boolean {
     if (c.status === "RUNNING" || c.status === "PLANNED" || c.status === "TEST") return true;
-    if (c.status === "END" || c.status === "CANCELED") {
+    if (c.status === "ENDED" || c.status === "CANCELED") {
       const endDate = new Date(c.endDate || 0);
       const now = new Date();
       const daysSinceEnd = Math.floor((now.getTime() - endDate.getTime()) / (1000 * 60 * 60 * 24));
@@ -826,7 +824,7 @@ const BattlePage: React.FC = () => {
 
   // 최근 1일 이내 종료된 참가 대회
   const recentEndedContests = currentProblems.filter(c =>
-    (c.status === "END" || c.status === "CANCELED") &&
+    (c.status === "ENDED" || c.status === "CANCELED") &&
     joinedContestIds.includes(c.id) &&
     c.endDate &&
     (() => {
@@ -874,32 +872,6 @@ const BattlePage: React.FC = () => {
               <button className="bp-popup-btn bp-popup-btn--cancel" onClick={() => setShowLoginPopup(false)}>취소</button>
               <button className="bp-popup-btn" onClick={() => { setShowLoginPopup(false); localStorage.setItem("loginRedirect","battle"); localStorage.setItem("loginPendingAction","create-contest"); navigate("login"); }}>이동</button>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* ── 대회 개최 비용 안내 팝업 ── */}
-      {showCostPopup && (
-        <div className="bp-popup-overlay" onClick={() => setShowCostPopup(false)}>
-          <div className="bp-popup bp-cost-popup" onClick={e => e.stopPropagation()}>
-            <p className="bp-popup-msg">대회 개최 비용 안내</p>
-            <div className="bp-cost-table">
-              <div className="bp-cost-row">
-                <span className="bp-cost-type bp-cost-type--uncert">비인증 대회</span>
-                <span className="bp-cost-price">10,000원</span>
-              </div>
-              <div className="bp-cost-row">
-                <span className="bp-cost-type bp-cost-type--cert">인증 대회</span>
-                <span className="bp-cost-price bp-cost-price--cert">100,000원</span>
-              </div>
-            </div>
-            <p className="bp-cost-note">
-              대회 생성 완료 시 해당 금액이 결제됩니다.<br />
-              인증/비인증은 다음 페이지에서 선택하실 수 있습니다.
-            </p>
-            <button className="bp-popup-btn" onClick={() => { setShowCostPopup(false); setShowTermsModal(true); }}>
-              확인 — 약관 동의하기
-            </button>
           </div>
         </div>
       )}
@@ -1020,7 +992,7 @@ const BattlePage: React.FC = () => {
 
             <div className="bp-contest-header">
               <h2 className="bp-contest-title">대회 목록</h2>
-              <button className="bp-create-contest-btn" onClick={() => user ? setShowCostPopup(true) : setShowLoginPopup(true)}>
+              <button className="bp-create-contest-btn" onClick={() => user ? setShowTermsModal(true) : setShowLoginPopup(true)}>
                 + 대회 개최
               </button>
             </div>
@@ -1123,12 +1095,12 @@ const BattlePage: React.FC = () => {
                                 {c.title}
                                 {joinedContestIds.includes(c.id) && (
                                   <span className="bp-contest-badge bp-contest-badge--joined">
-                                    {(c.status === "END" || c.status === "CANCELED") ? "참가" : "참가중"}
+                                    {(c.status === "ENDED" || c.status === "CANCELED") ? "참가" : "참가중"}
                                   </span>
                                 )}
                                 {hostedContestIds.includes(c.id) && (
                                   <span className="bp-contest-badge bp-contest-badge--hosted">
-                                    {(c.status === "END" || c.status === "CANCELED") ? "검수" : "검수중"}
+                                    {(c.status === "ENDED" || c.status === "CANCELED") ? "검수" : "검수중"}
                                   </span>
                                 )}
                                 {createdContestIds.includes(c.id) && (
@@ -1159,7 +1131,7 @@ const BattlePage: React.FC = () => {
                                   c.status === "TEST"                ? " bp-problem-difficulty--test"    :
                                   c.status === "PLANNED"             ? " bp-problem-difficulty--planned" :
                                   c.status === "RUNNING"             ? " bp-problem-difficulty--running" :
-                                  c.status === "END" ||
+                                  c.status === "ENDED" ||
                                   c.status === "CANCELED"            ? " bp-problem-difficulty--ended"   : ""
                                 }`}>
                                   {c.status === "RUNNING" && <span className="bp-status-dot" />}

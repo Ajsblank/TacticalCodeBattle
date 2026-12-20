@@ -140,7 +140,7 @@ public class RedisResultWorker implements CommandLineRunner, DisposableBean {
         CodeBattleMatchResult result = objectMapper.readValue(rawData, CodeBattleMatchResult.class);
         Long submissionId = result.getMatchId();
 
-        CodeBattleMatch aiMatch = matchRepository.findBySubmissionIdAndAiOrder(submissionId, result.getAiOrder())
+        CodeBattleMatch aiMatch = matchRepository.findByUser1Submission_IdAndAiOrder(submissionId, result.getAiOrder())
                 .orElse(null);
         // submission 조회 삭제
         if (aiMatch != null) {

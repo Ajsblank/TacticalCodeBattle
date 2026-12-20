@@ -58,7 +58,7 @@ public class SwissLeagueService {
   private final ContestSwissRoundRepository swissRoundRepository;
   private final ContestSwissMatchRepository swissMatchRepository;
   private final ContestSwissSessionRepository sessionRepository;
-  private final ContestRunService contestRunService;
+  // private final ContestRunService contestRunService;
   private final CommonService commonService;
   private final ObjectMapper objectMapper;
   private final LeagueService leagueService;
@@ -846,7 +846,7 @@ public class SwissLeagueService {
     }
     sessionRepository.saveAll(plannedSessions);
     for (ContestSwissSession session : sessions) {
-      contestRunService.registSwissContest(contest, session);
+      // contestRunService.registSwissContest(contest, session);
       log.info("[스위스 리그 예약] contestId={}, sessionId={}, 시작 시간={}", contestId, session.getId(),
           session.getScheduledAt());
     }

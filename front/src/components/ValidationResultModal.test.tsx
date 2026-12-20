@@ -67,7 +67,7 @@ describe('검증 성공', () => {
 
   it('"모든 항목이 검증되었습니다." 메시지가 표시된다', () => {
     render(<ValidationResultModal {...defaultProps} result={successResult} />);
-    expect(screen.getByText('모든 항목이 검증되었습니다. 결제로 진행할 수 있습니다.')).toBeInTheDocument();
+    expect(screen.getByText('모든 항목이 검증되었습니다. 대회 생성을 진행할 수 있습니다.')).toBeInTheDocument();
   });
 
   it('"계속하기" 버튼이 표시된다', () => {
