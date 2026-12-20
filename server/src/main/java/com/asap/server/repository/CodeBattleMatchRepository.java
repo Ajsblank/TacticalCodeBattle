@@ -15,20 +15,12 @@ public interface CodeBattleMatchRepository extends JpaRepository<CodeBattleMatch
 
         List<CodeBattleMatch> findByContestId(Long contestId);
 
-        List<CodeBattleMatch> findByUserIdAndContestId(Long userId, Long contestId);
+        List<CodeBattleMatch> findByUser1_IdAndContest_Id(Long user1Id, Long contestId);
 
         long countByContestId(Long contestId);
         
-        Optional<CodeBattleMatch> findBySubmissionIdAndUser2Id(Long submissionId, Long user2Id);
-        List<CodeBattleMatch> findByContestIdAndUser1Id(
-                        Long contestId,
-                        Long user1Id);
-
         long countByContestIdAndLogIsNotNull(Long contestId);
 
-        @Query("SELECT COUNT(m) FROM CodeBattleMatch m WHERE m.contest.id = :contestId AND m.log IS NOT NULL")
-        long countFinishedMatchesByContestId(@Param("contestId") Long contestId);
-
-        Optional<CodeBattleMatch> findBySubmissionIdAndAiOrder(Long submissionId, Long aiOrder);
+        Optional<CodeBattleMatch> findByUser1Submission_IdAndAiOrder(Long submission1Id, Long aiOrder);
 
 }

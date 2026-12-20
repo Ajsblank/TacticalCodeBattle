@@ -434,7 +434,7 @@ public class ContestService {
     public List<CodeBattleMySubmissionResponse> getMySubmissionsWithAi(Long userId, Long contestId) {
 
         // 해당 유저가 AI와 진행한 모든 매치 기록 조회
-        List<CodeBattleMatch> matches = matchRepository.findByUserIdAndContestId(userId, contestId);
+        List<CodeBattleMatch> matches = matchRepository.findByUser1_IdAndContest_Id(userId, contestId);
 
         return matches.stream()
                 .filter(match -> !"PENDING".equals(match.getResult()))
