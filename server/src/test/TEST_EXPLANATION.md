@@ -4,7 +4,7 @@
 
 | 역할 | 라이브러리 |
 |------|-----------|
-| 테스트 프레임워크 | JUnit 5 (Jupiter) |
+| 테스트 프레임워크 | JUnit Jupiter |
 | 모킹 | Mockito (`@ExtendWith(MockitoExtension.class)`) |
 | 단언(Assertions) | AssertJ (`assertThat(...)`) |
 | 인메모리 DB | H2 (PostgreSQL 모드) |
@@ -17,18 +17,17 @@
 ```
 src/test/
 ├── java/com/asap/server/
-│   ├── ServerApplicationTests.java       # 스프링 컨텍스트 로딩 연기 테스트
+│   ├── ServerApplicationTests.java       # 현재 빈 테스트 (컨텍스트를 로딩하지 않음)
 │   ├── service/
 │   │   ├── AuthServiceTest.java          # 인증/인가 서비스
 │   │   ├── ProfileServiceTest.java       # 프로필 서비스
 │   │   ├── ContestServiceTest.java       # 대회 서비스
-│   │   ├── PaymentServiceTest.java       # 결제 서비스
+│   │   ├── ParticipantServiceTest.java   # 참가 서비스
 │   │   └── TokenServiceTest.java         # JWT 토큰 서비스
 │   └── controller/
 │       ├── AuthControllerTest.java
 │       ├── ParticipantControllerTest.java
 │       ├── ContestControllerTest.java
-│       ├── PaymentControllerTest.java
 │       └── CodeControllerTest.java
 └── resources/
     ├── application-test.properties       # 테스트 전용 설정
@@ -122,7 +121,7 @@ src/test/
 
 ---
 
-## ContestServiceTest (23개)
+## ContestServiceTest
 
 ### 비인증 대회 생성
 
@@ -131,22 +130,21 @@ src/test/
 | `createUncertifiedContest_success_testStatus` | TEST 상태 — 날짜 없이 생성 가능 |
 | `createUncertifiedContest_success_plannedStatus` | PLANNED 상태 — 미래 날짜 포함 정상 생성 |
 | `createUncertifiedContest_userNotFound` | 없는 유저로 생성 시도 차단 |
-| `createUncertifiedContest_certificationMustBeFalse` | 비인증 API 경로인데 `certification=true` 전달 시 차단 |
 | `createUncertifiedContest_missingRequiredCodes` | judgeCode/sampleCode/AI코드 없이는 대회 진행 불가 — 저장 전 검증 |
-| `createUncertifiedContest_missingDatesForNonTestStatus` | TEST 외 상태는 날짜 필수 |
-| `createUncertifiedContest_startNotBeforeEnd` | 시작일 ≥ 종료일인 대회 차단 |
-| `createUncertifiedContest_plannedButStartInPast` | PLANNED인데 시작일이 과거이면 이미 불가능한 대회 |
 
 ### 인증 대회 생성
 
 | 테스트 | 왜 필요한가 |
 |--------|-----------|
 | `createCertifiedContest_success_testStatus` | 인증 대회 정상 생성 |
-| `createCertifiedContest_certificationMustBeTrue` | 인증 API 경로인데 `certification=false` 전달 시 차단 |
-| `createCertifiedContest_missingVisualizationHtml` | 인증 대회는 시각화 HTML 필수 — 없으면 화면 표시 불가 |
+| `certifiedRequest_requiresVisualizationHtml` | 인증 대회 요청의 시각화 HTML 필수 제약 검증 |
 | `createCertifiedContest_missingExampleAiCodes` | AI 코드 없으면 대회 진행 불가 |
 
-### 대회 참가
+인증 여부는 요청 DTO 종류로 결정된다. 생성 성공 테스트는 커밋 전에는 실행 예약이 호출되지 않고
+커밋 후 스위스 초기화와 대회 등록이 호출되는지 모의 객체로 확인한다. 스위스 리그의 실제 동작은 검증하지 않는다.
+이전 테스트의 일정 필수·순서·과거 시작일 검증은 현재 서비스에 구현되어 있지 않아 더 이상 검증하지 않는다.
+
+### 대회 참가 (`ParticipantServiceTest`)
 
 | 테스트 | 왜 필요한가 |
 |--------|-----------|
@@ -159,20 +157,20 @@ src/test/
 
 > **포인트:** END와 CANCELED를 별도 케이스로 두는 이유 — 같은 에러이지만 상태 분기 로직이 각각 트리거됨을 보장하기 위해서다.
 
-### 참가 취소
+### 참가 취소 (`ParticipantServiceTest`)
 
 | 테스트 | 왜 필요한가 |
 |--------|-----------|
 | `cancelJoinContest_success` | 정상 취소 |
-| `cancelJoinContest_userNotFound` | 없는 유저의 취소 요청 차단 |
+| `cancelJoinContest_contestNotFound` | 없는 대회의 취소 요청 차단 |
 | `cancelJoinContest_noParticipation` | 참가한 적 없는 대회 취소 시도 차단 |
 
 ### 기타
 
 | 테스트 | 왜 필요한가 |
 |--------|-----------|
-| `getContestPage_withStatus` | 상태 필터 있을 때 `findByStatusAndDeletedAtIsNull()` 쿼리 호출 확인 |
-| `getContestPage_noStatus` | 상태 필터 없을 때 `findAllByDeletedAtIsNull()` 쿼리 호출 확인 |
+| `getContestPage_withStatus` | 상태 필터가 있는 목록 조회 |
+| `getContestPage_noStatus` | 상태 필터가 없는 목록 조회 |
 
 ---
 

@@ -59,10 +59,7 @@ class ParticipantServiceTest {
                 .email("user@test.com")
                 .password("encodedPassword")
                 .build();
-        testContest = CodeBattleContest.create(
-                "Test Contest", "Description", ContestStatus.TEST,
-                false, 3, 256, "judge code", Language.CPP, 10,
-                null, null, null, null, testUser);
+        testContest = createContest(ContestStatus.TEST);
     }
 
     @Test
@@ -131,7 +128,7 @@ class ParticipantServiceTest {
     @Test
     @DisplayName("종료된 대회에는 참가할 수 없음")
     void joinContest_endedContest() {
-        CodeBattleContest endedContest = createContest(ContestStatus.END);
+        CodeBattleContest endedContest = createContest(ContestStatus.ENDED);
         when(contestRepository.findById(1L)).thenReturn(Optional.of(endedContest));
 
         assertThatThrownBy(() -> participantService.joinContest(1L, 2L))
@@ -276,10 +273,10 @@ class ParticipantServiceTest {
     }
 
     private CodeBattleContest createContest(ContestStatus status) {
-        return CodeBattleContest.create(
-                "Test Contest", "Description", status,
-                false, 3, 256, "judge code", Language.CPP, 10,
-                null, null, null, null, testUser);
+        return CodeBattleContest.builder().title("Test Contest").description("Description")
+                .status(status).isCertified(false).timeLimitSec(3).memoryLimitMB(256)
+                .judgeCode("judge code").judgeLanguage(Language.CPP).maxParticipants(10)
+                .creator(testUser).build();
     }
 
     private TestSubmitRequest buildTestSubmitRequest(int from, int to) {

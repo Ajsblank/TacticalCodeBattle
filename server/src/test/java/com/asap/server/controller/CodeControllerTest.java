@@ -75,10 +75,10 @@ class CodeControllerTest {
                 .password("encodedPassword")
                 .build();
 
-        testContest = CodeBattleContest.create(
-                "Test Contest", "Description", ContestStatus.TEST,
-                false, 3, 256, "int main(){return 0;}", Language.CPP, 10,
-                null, null, null, null, testUser);
+        testContest = CodeBattleContest.builder().title("Test Contest").description("Description")
+                .status(ContestStatus.TEST).isCertified(false).timeLimitSec(3).memoryLimitMB(256)
+                .judgeCode("int main(){return 0;}").judgeLanguage(Language.CPP).maxParticipants(10)
+                .creator(testUser).build();
     }
 
     // ─────────────────────────────────────────────────────────────

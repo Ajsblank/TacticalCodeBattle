@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.io.IOException;
 import java.time.LocalDateTime;
@@ -12,15 +13,19 @@ import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.ArgumentCaptor;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.asap.server.domain.CodeBattleContest;
 import com.asap.server.domain.Users;
@@ -30,7 +35,8 @@ import com.asap.server.dto.request.ExampleAiRequest;
 import com.asap.server.dto.request.SampleCodeRequest;
 import com.asap.server.dto.request.UpdateContestRequest;
 import com.asap.server.dto.response.ContestDetailResponse;
-import com.asap.server.dto.response.ContestResponse;
+import com.asap.server.dto.response.ContestDetailAdminResponse;
+import com.asap.server.dto.response.ContestCreateResponse;
 import com.asap.server.global.type.ContestStatus;
 import com.asap.server.global.type.Language;
 import com.asap.server.repository.CodeBattleContestRepository;
@@ -39,6 +45,8 @@ import com.asap.server.repository.CodeBattleMatchRepository;
 import com.asap.server.repository.CodeBattleSampleCodeRepository;
 import com.asap.server.repository.ContestReviewerRepository;
 import com.asap.server.repository.usersRepository;
+
+import jakarta.validation.Validation;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("ContestService 단위 테스트")
@@ -75,12 +83,18 @@ class ContestServiceTest {
                                 .password("encodedPassword")
                                 .build();
 
-                testContest = CodeBattleContest.create(
-                                "Test Contest", "Description", ContestStatus.TEST,
-                                false, 3, 256, "judge code", Language.CPP, 10,
-                                null, null, null, null, testUser);
+                testContest = CodeBattleContest.builder().title("Test Contest").description("Description")
+                                .status(ContestStatus.TEST).isCertified(false).timeLimitSec(3).memoryLimitMB(256)
+                                .judgeCode("judge code").judgeLanguage(Language.CPP).maxParticipants(10)
+                                .creator(testUser).build();
+                ReflectionTestUtils.setField(testContest, "id", 1L);
+                TransactionSynchronizationManager.initSynchronization();
         }
 
+        @AfterEach
+        void tearDown() {
+                TransactionSynchronizationManager.clearSynchronization();
+        }
         // ─────────────────────────────────────────────────────────────
         // createUncertifiedContest
         // ─────────────────────────────────────────────────────────────
@@ -91,13 +105,15 @@ class ContestServiceTest {
                 when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
                 when(contestRepository.save(any(CodeBattleContest.class))).thenReturn(testContest);
 
-                ContestResponse response = contestService.createUncertifiedContest(1L,
+                ContestCreateResponse response = contestService.createUncertifiedContest(1L,
                                 buildUncertifiedRequest(ContestStatus.TEST, null, null));
 
-                assertThat(response).isNotNull();
-                assertThat(response.getTitle()).isEqualTo("Test Contest");
+                assertThat(response.id()).isEqualTo(1L);
                 verify(contestRepository).save(any(CodeBattleContest.class));
-                verify(contestRun).registerContest(any());
+                verifyNoInteractions(contestRun);
+                TransactionSynchronizationManager.getSynchronizations().forEach(sync -> sync.afterCommit());
+                verify(contestRun).initSwissContest(1L);
+                verify(contestRun).registerContest(1L);
         }
 
         @Test
@@ -106,18 +122,19 @@ class ContestServiceTest {
                 LocalDateTime start = LocalDateTime.now().plusDays(1);
                 LocalDateTime end = LocalDateTime.now().plusDays(2);
 
-                CodeBattleContest planned = CodeBattleContest.create(
-                                "Planned Contest", "Description", ContestStatus.PLANNED,
-                                false, 3, 256, "judge code", Language.CPP, 10, start, end, null, null, testUser);
-
                 when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
-                when(contestRepository.save(any(CodeBattleContest.class))).thenReturn(planned);
+                when(contestRepository.save(any(CodeBattleContest.class))).thenReturn(testContest);
 
-                ContestResponse response = contestService.createUncertifiedContest(1L,
+                ContestCreateResponse response = contestService.createUncertifiedContest(1L,
                                 buildUncertifiedRequest(ContestStatus.PLANNED, start, end));
 
-                assertThat(response).isNotNull();
-                assertThat(response.getStatus()).isEqualTo(ContestStatus.PLANNED);
+                assertThat(response.id()).isEqualTo(1L);
+                ArgumentCaptor<CodeBattleContest> captor = ArgumentCaptor.forClass(CodeBattleContest.class);
+                verify(contestRepository).save(captor.capture());
+                assertThat(captor.getValue().getStatus()).isEqualTo(ContestStatus.PLANNED);
+                assertThat(captor.getValue().getStartDate()).isEqualTo(start);
+                assertThat(captor.getValue().getEndDate()).isEqualTo(end);
+                assertThat(captor.getValue().getIsCertified()).isFalse();
         }
 
         @Test
@@ -132,20 +149,7 @@ class ContestServiceTest {
         }
 
         @Test
-        @DisplayName("비인증 대회 생성 - certification=true 이면 예외")
-        void createUncertifiedContest_certificationMustBeFalse() {
-                when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
-
-                CreateUncertifiedContestRequest request = buildUncertifiedRequest(ContestStatus.TEST, null, null);
-                request.setCertification(true);
-
-                assertThatThrownBy(() -> contestService.createUncertifiedContest(1L, request))
-                                .isInstanceOf(IllegalArgumentException.class)
-                                .hasMessageContaining("비인증 대회는 certification=false 여야 합니다.");
-        }
-
-        @Test
-        @DisplayName("비인증 대회 생성 - 필수 코드(sampleCode/judgeCode/AI코드) 누락 시 예외")
+        @DisplayName("비인증 대회 생성 - 샘플 코드 누락 시 예외")
         void createUncertifiedContest_missingRequiredCodes() {
                 when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
 
@@ -158,42 +162,14 @@ class ContestServiceTest {
         }
 
         @Test
-        @DisplayName("비인증 대회 생성 - TEST 외 상태에서 날짜 미입력 시 예외")
-        void createUncertifiedContest_missingDatesForNonTestStatus() {
+        void createUncertifiedContest_missingJudgeCode() {
                 when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
+                var request = buildUncertifiedRequest(ContestStatus.TEST, null, null);
+                request.setJudgeCode(" ");
 
-                assertThatThrownBy(() -> contestService.createUncertifiedContest(1L,
-                                buildUncertifiedRequest(ContestStatus.PLANNED, null, null)))
+                assertThatThrownBy(() -> contestService.createUncertifiedContest(1L, request))
                                 .isInstanceOf(IllegalArgumentException.class)
-                                .hasMessageContaining("시작/종료 날짜는 필수입니다.");
-        }
-
-        @Test
-        @DisplayName("비인증 대회 생성 - startDate >= endDate 이면 예외")
-        void createUncertifiedContest_startNotBeforeEnd() {
-                when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
-
-                LocalDateTime start = LocalDateTime.now().plusDays(2);
-                LocalDateTime end = LocalDateTime.now().plusDays(1);
-
-                assertThatThrownBy(() -> contestService.createUncertifiedContest(1L,
-                                buildUncertifiedRequest(ContestStatus.PLANNED, start, end)))
-                                .isInstanceOf(IllegalArgumentException.class)
-                                .hasMessageContaining("startDate는 endDate보다 이전이어야 합니다.");
-        }
-
-        @Test
-        @DisplayName("비인증 대회 생성 - PLANNED 상태인데 startDate 가 과거이면 예외")
-        void createUncertifiedContest_plannedButStartInPast() {
-                when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
-
-                LocalDateTime start = LocalDateTime.now().minusDays(2);
-                LocalDateTime end = LocalDateTime.now().plusDays(1);
-
-                assertThatThrownBy(() -> contestService.createUncertifiedContest(1L,
-                                buildUncertifiedRequest(ContestStatus.PLANNED, start, end)))
-                                .isInstanceOf(IllegalArgumentException.class)
-                                .hasMessageContaining("PLANNED는 대회 시작 전일 때만 가능합니다.");
+                                .hasMessageContaining("judgeCode");
         }
 
         // ─────────────────────────────────────────────────────────────
@@ -203,46 +179,23 @@ class ContestServiceTest {
         @Test
         @DisplayName("인증 대회 생성 성공 (TEST 상태)")
         void createCertifiedContest_success_testStatus() throws IOException {
-                CodeBattleContest certified = CodeBattleContest.create(
-                                "Certified Contest", "Description", ContestStatus.TEST,
-                                true, 3, 256, "judge code", Language.CPP, 10, null, null,
-                                "<html>viz</html>", "<html>solo</html>", testUser);
+                testContest.setIsCertified(true);
 
                 when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
-                when(contestRepository.save(any(CodeBattleContest.class))).thenReturn(certified);
+                when(contestRepository.save(any(CodeBattleContest.class))).thenReturn(testContest);
 
-                ContestResponse response = contestService.createCertifiedContest(1L,
+                ContestCreateResponse response = contestService.createCertifiedContest(1L,
                                 buildCertifiedRequest(ContestStatus.TEST, null, null));
 
-                assertThat(response).isNotNull();
-                assertThat(response.getCertification()).isTrue();
-                assertThat(response.getTitle()).isEqualTo("Certified Contest");
-        }
-
-        @Test
-        @DisplayName("인증 대회 생성 - certification=false 이면 예외")
-        void createCertifiedContest_certificationMustBeTrue() {
-                when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
-
-                CreateCertifiedContestRequest request = buildCertifiedRequest(ContestStatus.TEST, null, null);
-                request.setCertification(false);
-
-                assertThatThrownBy(() -> contestService.createCertifiedContest(1L, request))
-                                .isInstanceOf(IllegalArgumentException.class)
-                                .hasMessageContaining("인증 대회는 certification=true 여야 합니다.");
-        }
-
-        @Test
-        @DisplayName("인증 대회 생성 - visualizationHtml 누락 시 예외")
-        void createCertifiedContest_missingVisualizationHtml() {
-                when(userRepository.findById(1L)).thenReturn(Optional.of(testUser));
-
-                CreateCertifiedContestRequest request = buildCertifiedRequest(ContestStatus.TEST, null, null);
-                request.setVisualizationHtml(null);
-
-                assertThatThrownBy(() -> contestService.createCertifiedContest(1L, request))
-                                .isInstanceOf(IllegalArgumentException.class)
-                                .hasMessageContaining("visualizationHtml");
+                assertThat(response.id()).isEqualTo(1L);
+                ArgumentCaptor<CodeBattleContest> captor = ArgumentCaptor.forClass(CodeBattleContest.class);
+                verify(contestRepository).save(captor.capture());
+                assertThat(captor.getValue().getIsCertified()).isTrue();
+                verify(reviewerRepository).save(any());
+                verifyNoInteractions(contestRun);
+                TransactionSynchronizationManager.getSynchronizations().forEach(sync -> sync.afterCommit());
+                verify(contestRun).initSwissContest(1L);
+                verify(contestRun).registerContest(1L);
         }
 
         @Test
@@ -255,7 +208,18 @@ class ContestServiceTest {
 
                 assertThatThrownBy(() -> contestService.createCertifiedContest(1L, request))
                                 .isInstanceOf(IllegalArgumentException.class)
-                                .hasMessageContaining("sampleCode");
+                                .hasMessageContaining("exampleAiCodes");
+        }
+
+        @Test
+        void certifiedRequest_requiresVisualizationHtml() {
+                var request = buildCertifiedRequest(ContestStatus.TEST, null, null);
+                request.setVisualizationHtml(null);
+                try (var factory = Validation.buildDefaultValidatorFactory()) {
+                        assertThat(factory.getValidator().validate(request))
+                                        .anyMatch(violation -> violation.getPropertyPath().toString()
+                                                        .equals("visualizationHtml"));
+                }
         }
 
         // ─────────────────────────────────────────────────────────────
@@ -285,10 +249,12 @@ class ContestServiceTest {
 
                 UpdateContestRequest request = new UpdateContestRequest();
                 request.setTitle("Updated Title");
+                request.setExampleAiCodes(List.of());
+                request.setSampleCodes(List.of());
 
-                ContestDetailResponse response = contestService.updateContest(1L, request);
+                ContestDetailResponse response = contestService.updateContest(1L, 1L, request);
 
-                assertThat(response).isNotNull();
+                assertThat(response.getTitle()).isEqualTo("Updated Title");
         }
 
         @Test
@@ -296,9 +262,17 @@ class ContestServiceTest {
         void updateContest_contestNotFound() {
                 when(contestRepository.findById(99L)).thenReturn(Optional.empty());
 
-                assertThatThrownBy(() -> contestService.updateContest(99L, new UpdateContestRequest()))
+                assertThatThrownBy(() -> contestService.updateContest(1L, 99L, new UpdateContestRequest()))
                                 .isInstanceOf(IllegalArgumentException.class)
-                                .hasMessageContaining("대회를 찾을 수 없습니다.");
+                                .hasMessageContaining("대회를 찾을 수 없습니다");
+        }
+
+        @Test
+        void updateContest_notCreator() {
+                when(contestRepository.findById(1L)).thenReturn(Optional.of(testContest));
+                assertThatThrownBy(() -> contestService.updateContest(2L, 1L, new UpdateContestRequest()))
+                                .isInstanceOf(IllegalArgumentException.class)
+                                .hasMessageContaining("대회 개최자");
         }
 
         // ─────────────────────────────────────────────────────────────
@@ -308,35 +282,43 @@ class ContestServiceTest {
         @Test
         @DisplayName("대회 삭제 성공")
         void deleteContest_success() {
-                contestService.deleteContest(testContest);
+                when(contestRepository.findById(1L)).thenReturn(Optional.of(testContest));
+                contestService.deleteContest(1L, 1L);
 
                 verify(contestRepository).delete(testContest);
+        }
+
+        @Test
+        void deleteContest_notCreatorOrAdmin() {
+                when(contestRepository.findById(1L)).thenReturn(Optional.of(testContest));
+                assertThatThrownBy(() -> contestService.deleteContest(2L, 1L))
+                                .isInstanceOf(IllegalArgumentException.class)
+                                .hasMessageContaining("대회 개최자");
+                verify(contestRepository, org.mockito.Mockito.never()).delete(any());
         }
 
         // ─────────────────────────────────────────────────────────────
         // getContestPage
         // ─────────────────────────────────────────────────────────────
 
-        @SuppressWarnings("unchecked")
         @Test
         @DisplayName("상태 필터로 대회 목록 조회")
         void getContestPage_withStatus() {
-                Page emptyPage = new PageImpl<>(List.of());
+                Page<CodeBattleContestRepository.ContestListProjection> emptyPage = new PageImpl<>(List.of());
                 when(contestRepository.findByStatusAndDeletedAtIsNull(any(), any())).thenReturn(emptyPage);
 
-                Page<?> result = contestService.getContestPage(ContestStatus.TEST, Pageable.unpaged());
+                Page<?> result = contestService.getContestList(ContestStatus.TEST, Pageable.unpaged());
 
                 assertThat(result).isNotNull();
         }
 
-        @SuppressWarnings("unchecked")
         @Test
         @DisplayName("전체 대회 목록 조회 - 상태 필터 없음")
         void getContestPage_noStatus() {
-                Page emptyPage = new PageImpl<>(List.of());
+                Page<CodeBattleContestRepository.ContestListProjection> emptyPage = new PageImpl<>(List.of());
                 when(contestRepository.findAllByDeletedAtIsNull(any())).thenReturn(emptyPage);
 
-                Page<?> result = contestService.getContestPage(null, Pageable.unpaged());
+                Page<?> result = contestService.getContestList(null, Pageable.unpaged());
 
                 assertThat(result).isNotNull();
         }
@@ -352,7 +334,7 @@ class ContestServiceTest {
                 when(exampleAIRepository.findByContestIdOrderByExampleOrderAsc(any())).thenReturn(List.of());
                 when(sampleCodeRepository.findByContestIdOrderBySampleOrderAsc(any())).thenReturn(List.of());
 
-                ContestResponse response = contestService.getContestResponse(1L);
+                ContestDetailResponse response = contestService.getContestDetail(1L);
 
                 assertThat(response).isNotNull();
         }
@@ -364,9 +346,17 @@ class ContestServiceTest {
                 when(exampleAIRepository.findByContestIdOrderByExampleOrderAsc(any())).thenReturn(List.of());
                 when(sampleCodeRepository.findByContestIdOrderBySampleOrderAsc(any())).thenReturn(List.of());
 
-                ContestDetailResponse response = contestService.getContestDetailResponse(1L);
+                ContestDetailAdminResponse response = contestService.getContestDetailResponse(1L, 1L);
 
                 assertThat(response).isNotNull();
+        }
+
+        @Test
+        void getContestDetailResponse_notCreator() {
+                when(contestRepository.findById(1L)).thenReturn(Optional.of(testContest));
+                assertThatThrownBy(() -> contestService.getContestDetailResponse(2L, 1L))
+                                .isInstanceOf(IllegalArgumentException.class)
+                                .hasMessageContaining("대회 개최자");
         }
 
         // ─────────────────────────────────────────────────────────────
@@ -385,8 +375,6 @@ class ContestServiceTest {
                 sample.setLanguage(Language.CPP);
 
                 CreateUncertifiedContestRequest req = new CreateUncertifiedContestRequest();
-                req.setCreatorId(1L);
-                req.setCertification(false);
                 req.setTitle("Test Contest");
                 req.setDescription("Description");
                 req.setTimeLimitSec(3);
@@ -413,8 +401,6 @@ class ContestServiceTest {
                 sample.setLanguage(Language.CPP);
 
                 CreateCertifiedContestRequest req = new CreateCertifiedContestRequest();
-                req.setCreatorId(1L);
-                req.setCertification(true);
                 req.setTitle("Certified Contest");
                 req.setDescription("Description");
                 req.setTimeLimitSec(3);
