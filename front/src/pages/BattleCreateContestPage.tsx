@@ -6,13 +6,10 @@ import BattleTopNav from "../components/BattleTopNav";
 import Breadcrumb from "../components/Breadcrumb";
 import { ContestStatus, AiCodeEntry, createContest, extToLanguage } from "../api/contestApi";
 import { setContestDraft } from "../contestDraft";
-import { validateContestCode, subscribeToValidationResults, unsubscribeFromValidationResults, ValidationResult } from "../api/validationApi";
-import { setTestResultCallback } from "../api/sseApi";
 import ContestSidebar from "../components/ContestSidebar";
 import RichTextEditor from "../components/RichTextEditor";
 import ContestPreviewModal from "../components/ContestPreviewModal";
 import ContestTutorial, { TutSnapshot, TutFileKind } from "../components/ContestTutorial";
-import ValidationResultModal from "../components/ValidationResultModal";
 import "./AppLayout.css";
 import "./BattleCreateContestPage.css";
 
@@ -88,27 +85,6 @@ const BattleCreateContestPage: React.FC<{ tutorial?: boolean }> = ({ tutorial = 
   const [showPayConfirm, setShowPayConfirm] = useState(false);
   const [payLoading,     setPayLoading]     = useState(false);
 
-  // 검증 모달
-  const [showValidation, setShowValidation] = useState(false);
-  const [isValidating, setIsValidating]     = useState(false);
-  const [validationResult, setValidationResult] = useState<ValidationResult | null>(null);
-  const [validationLogs, setValidationLogs] = useState<string[]>([]);
-  const [loadingDots, setLoadingDots]       = useState(1);
-
-  // 검증 완료 상태 (필수 파일 3개 검증 완료)
-  const [validationPassed, setValidationPassed] = useState(false);
-
-
-
-  // 로딩 애니메이션 (점 깜박임)
-  useEffect(() => {
-    if (!isValidating) return;
-    const interval = setInterval(() => {
-      setLoadingDots(prev => (prev === 3 ? 1 : prev + 1));
-    }, 500);
-    return () => clearInterval(interval);
-  }, [isValidating]);
-
   // ── 튜토리얼 모드 ──────────────────────────────────────────────────────────
   const [tutPreviewOpened, setTutPreviewOpened] = useState(false);
   const [tutCreated, setTutCreated]             = useState(false);
@@ -180,13 +156,9 @@ const BattleCreateContestPage: React.FC<{ tutorial?: boolean }> = ({ tutorial = 
     if (!files || files.length === 0) return;
     setSampleCodes(prev => [...prev, ...Array.from(files)]);
     setSampleCodeInputKey(k => k + 1);
-    setValidationPassed(false);
-    setValidationResult(null);
   };
   const handleSampleCodeRemove = (i: number) => {
     setSampleCodes(prev => prev.filter((_, idx) => idx !== i));
-    setValidationPassed(false);
-    setValidationResult(null);
   };
 
   const handleAICodeAdd = (files: FileList | null) => {
@@ -196,24 +168,13 @@ const BattleCreateContestPage: React.FC<{ tutorial?: boolean }> = ({ tutorial = 
       ...Array.from(files).map(file => ({ file, description: "" })),
     ]);
     setAiCodeInputKey(k => k + 1);
-    setValidationPassed(false);
-    setValidationResult(null);
   };
   const handleAICodeRemove = (i: number) => {
     setExampleAiCodes(prev => prev.filter((_, idx) => idx !== i));
-    setValidationPassed(false);
-    setValidationResult(null);
   };
   const handleAICodeDescChange = (i: number, desc: string) => {
     setExampleAiCodes(prev => prev.map((e, idx) => idx === i ? { ...e, description: desc } : e));
-    // 설명도 검증 payload에 포함되므로 변경 시 재검증 필요
-    setValidationPassed(false);
-    setValidationResult(null);
   };
-
-  // 필수 파일 3개 업로드 확인 (샘플 코드, 채점 코드, 예시 AI 코드)
-  const areRequiredFilesUploaded = () =>
-    sampleCodes.length > 0 && !!judgeCode && exampleAiCodes.length > 0;
 
   // 유효성 검사 (공통)
   const validate = (requireViz = false): string[] => {
@@ -228,99 +189,6 @@ const BattleCreateContestPage: React.FC<{ tutorial?: boolean }> = ({ tutorial = 
     if (requireViz && !visualizationHtml) missing.push("시각화 HTML 파일");
     if (requireViz && !soloPlayHtml)      missing.push("혼자서 하기 HTML 파일");
     return missing;
-  };
-
-  // 코드 검증 및 생성
-  const handleValidateAndCreate = async () => {
-    if (!judgeCode || sampleCodes.length === 0 || exampleAiCodes.length === 0 || !user?.id) {
-      setErrorMsg("필수 파일을 모두 업로드해주세요.");
-      return;
-    }
-
-    setIsValidating(true);
-    setValidationResult(null);
-    setValidationLogs([]);
-    setShowValidation(true);   // 검증 로그 팝업 열기 (로딩 → 결과/에러 로그 표시)
-    setTestResultCallback((log) => setValidationLogs(prev => [...prev, log]));
-
-    try {
-      // 파일 읽기
-      const judgeCodeText = await judgeCode.text();
-      const sampleCodesData = await Promise.all(
-        sampleCodes.map(async file => ({
-          code: await file.text(),
-          language: extToLanguage(file.name) || "CPP",
-        }))
-      );
-      const exampleAiCodesData = await Promise.all(
-        exampleAiCodes.map(async entry => ({
-          code: await entry.file.text(),
-          language: extToLanguage(entry.file.name) || "CPP",
-          description: entry.description,
-        }))
-      );
-
-      // 검증 API 호출
-      await validateContestCode({
-        judgeCode: judgeCodeText,
-        sampleCodes: sampleCodesData,
-        exampleAiCodes: exampleAiCodesData,
-      });
-
-      // 검증 결과 콜백 등록
-      subscribeToValidationResults(
-        (result) => {
-          setTestResultCallback(null);
-          setValidationResult(result);
-          setIsValidating(false);
-
-          if (result.passed) {
-            setValidationPassed(true);
-          } else {
-            const hasErrorLog = result.details?.some(d => /error/i.test(d.log || ""));
-            if (hasErrorLog) {
-              unsubscribeFromValidationResults();
-            }
-          }
-        },
-        (error) => {
-          setTestResultCallback(null);
-          setErrorMsg(error.message);
-          setIsValidating(false);
-          setShowValidation(false);
-        }
-      );
-    } catch (err: any) {
-      setTestResultCallback(null);
-      const msg = err?.message ?? "검증 요청 중 오류가 발생했습니다.";
-      setErrorMsg(msg);
-      setValidationResult({
-        passed: false,
-        details: [{ target: "검증 요청", passed: false, log: msg, reason: msg }],
-      });
-      setIsValidating(false);
-    }
-  };
-
-  // 튜토리얼 모드: Mock 검증 — 실제 흐름과 동일하게 검증 결과 모달(ValidationResultModal)을 사용
-  const handleTutorialValidation = async () => {
-    setIsValidating(true);
-    setValidationResult(null);
-    setShowValidation(true);   // 모달 열기(로딩 → 성공)
-    await new Promise(resolve => setTimeout(resolve, 2000));
-    setIsValidating(false);
-    setValidationResult({
-      passed: true,
-      details: [{ target: "튜토리얼 검증", passed: true, log: "[튜토리얼] 채점·샘플·예시 AI 코드가 모두 정상적으로 실행되었습니다." }],
-    });
-    setValidationPassed(true);
-  };
-
-  // 검증 실패 시 재검증
-  const handleRetryValidation = () => {
-    setValidationResult(null);
-    setValidationPassed(false);
-    handleValidateAndCreate();
   };
 
   // 비인증 — 생성 확인 모달 열기
@@ -389,27 +257,11 @@ const BattleCreateContestPage: React.FC<{ tutorial?: boolean }> = ({ tutorial = 
     maxParticipants,
     previewOpened: tutPreviewOpened,
     created: tutCreated,
-    validationCompleted: validationPassed,                       // 검증 성공(모달에 성공 표시)
-    validationModalOpen: showValidation,                         // 검증 버튼을 눌러 모달이 열림
-    validationModalClosed: validationPassed && !showValidation,  // 성공 후 "계속하기"로 모달을 닫음
   };
 
   return (
     <div className={`cc-page${tutorial ? " cc-page--tutorial" : ""}`}>
       {toastMessages.length > 0 && <Toast messages={toastMessages} onClose={() => setToastMessages([])} />}
-      {/* 검증 결과 모달 */}
-      <ValidationResultModal
-        isOpen={showValidation}
-        result={validationResult}
-        isLoading={isValidating}
-        streamLogs={validationLogs}
-        onClose={() => {
-          setTestResultCallback(null);
-          setShowValidation(false);
-          unsubscribeFromValidationResults();
-        }}
-        onRetry={handleRetryValidation}
-      />
 
       {/* 생성 확인 모달 */}
       {showPayConfirm && (
@@ -594,8 +446,6 @@ const BattleCreateContestPage: React.FC<{ tutorial?: boolean }> = ({ tutorial = 
                 {/* 코드 파일 */}
                 <section className="cc-section">
                   <h3 className="cc-section-title">코드 파일</h3>
-                  {/* 검증 중에는 검증 대상 파일 3종(샘플/채점/예시 AI) 상호작용 차단 */}
-                  <div className={isValidating ? "cc-section--disabled" : ""}>
                   {/* 샘플 코드 (다중) */}
                   <div className="cc-field" data-tut="sample">
                     <label className="cc-label">샘플 코드 <Req show={sampleCodes.length === 0} /></label>
@@ -621,11 +471,7 @@ const BattleCreateContestPage: React.FC<{ tutorial?: boolean }> = ({ tutorial = 
                       required
                       accept=".py,.cpp,.cc,.cxx,.java,.c"
                       value={judgeCode}
-                      onChange={(file) => {
-                        setJudgeCode(file);
-                        setValidationPassed(false);
-                        setValidationResult(null);
-                      }}
+                      onChange={setJudgeCode}
                     />
                   </div>
 
@@ -656,40 +502,17 @@ const BattleCreateContestPage: React.FC<{ tutorial?: boolean }> = ({ tutorial = 
                     <label htmlFor="cc-ai-code-input" className="cc-reviewer-add">+ AI 코드 추가</label>
                     <input key={aiCodeInputKey} id="cc-ai-code-input" type="file" accept=".py,.cpp,.cc,.cxx,.java,.c" multiple style={{ display: "none" }} onChange={(e) => handleAICodeAdd(e.target.files)} />
                   </div>
-                  </div>{/* /검증 중 비활성화 래퍼 */}
-
-                  {/* 검증 버튼 - 필수 파일 3개 모두 업로드 후 표시 */}
-                  {areRequiredFilesUploaded() && (
-                    <div className="cc-validate-btn-wrapper">
-                      <button
-                        type="button"
-                        className="cc-validate-btn"
-                        onClick={tutorial ? handleTutorialValidation : handleValidateAndCreate}
-                        disabled={isValidating}
-                        data-tut="validate"
-                      >
-                        {isValidating ? `검증 중${".".repeat(loadingDots)}` : "코드 검증"}
-                      </button>
-                    </div>
-                  )}
                 </section>
 
-                {/* 검증 통과 전 안내 — 시각화/대회 설정 입력 잠금 */}
-                {!validationPassed && (
-                  <p className="cc-validate-lock-hint">
-                    🔒 코드 검증을 통과해야 시각화 파일과 대회 설정을 입력할 수 있습니다.
-                  </p>
-                )}
-
-                {/* 시각화 파일 — 검증 통과 후 입력 가능 */}
-                <section className={`cc-section${!validationPassed ? " cc-section--disabled" : ""}`} data-tut="viz">
+                {/* 시각화 파일 */}
+                <section className="cc-section" data-tut="viz">
                   <h3 className="cc-section-title">시각화 파일</h3>
                   <FileInput label="시각화 HTML 파일" accept=".html" value={visualizationHtml} onChange={setVisualizationHtml} required={certification} hint={!certification ? " (선택)" : undefined} />
                   <FileInput label="혼자서 플레이 HTML 파일" accept=".html" value={soloPlayHtml} onChange={setSoloPlayHtml} required={certification} hint={!certification ? " (선택)" : undefined} />
                 </section>
 
-                {/* 대회 설정 — 검증 통과 후 입력 가능 */}
-                <section className={`cc-section${!validationPassed ? " cc-section--disabled" : ""}`}>
+                {/* 대회 설정 */}
+                <section className="cc-section">
                   <h3 className="cc-section-title">대회 설정</h3>
                   <div className="cc-row" data-tut="date">
                     <div className="cc-field">
