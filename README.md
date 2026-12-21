@@ -85,7 +85,7 @@ ASAP은 참가자가 게임 규칙에 맞는 AI 코드를 제출하면, 서버�
 |------|------|
 | 언어 | C++ (CMake 빌드) |
 | 채점 방식 | Docker-out-of-Docker (DooD) — 참가자 코드를 `code-battle-env` 이미지 내에서 실행 |
-| 채점 큐 | Redis (`code_battle_grading_queue`, `code_battle_swiss_league_queue`, `code_battle_full_league_queue`, `code_battle_test_queue`) |
+| 채점 큐 | Redis (`code_battle_ai_queue`, `code_battle_swiss_league_queue`, `code_battle_full_league_queue`, `code_battle_test_queue`) |
 | 결과 큐 | Redis (`code_battle_ai_result_queue`, `code_battle_swiss_league_result_queue`, `code_battle_full_league_result_queue`, `code_battle_test_result_queue`) |
 | 지원 언어 | C++ / Java / Python / C |
 

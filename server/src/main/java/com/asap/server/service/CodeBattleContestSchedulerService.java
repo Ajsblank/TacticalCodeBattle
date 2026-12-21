@@ -37,7 +37,7 @@ public class CodeBattleContestSchedulerService {
     private final CodeBattleParticipantRepository participantRepository;
     private final CodeBattleMatchRepository matchRepository;
 
-    private static final String CODE_BATTLE_GRADING_QUEUE_KEY = "code_battle_grading_queue";
+    private static final String CODE_BATTLE_AI_QUEUE_KEY = "code_battle_ai_queue";
 
     // 예약된 스케줄을 관리하는 맵 (대회ID를 키로 사용)
     private final Map<Long, ScheduledFuture<?>> scheduledTasks = new ConcurrentHashMap<>();

@@ -44,7 +44,7 @@ public class CodeService {
     private final CodeBattleContestRepository contestRepository;
     private final CodeBattleSubmissionRepository submissionRepository;
     private final CodeBattleParticipantRepository participantRepository;
-    private static final String CODE_BATTLE_GRADING_QUEUE_KEY = "code_battle_grading_queue";
+    private static final String CODE_BATTLE_AI_QUEUE_KEY = "code_battle_ai_queue";
     private static final String CODE_BATTLE_TEST_QUEUE_KEY = "code_battle_test_queue";
     private final RedisTemplate<String, String> redisTemplate;
     private final ObjectMapper objectMapper;
@@ -136,10 +136,11 @@ public class CodeService {
             public void afterCommit() {
                 for (Payload payload : payloads) {
                     try{
-                        redisTemplate.opsForList().leftPush(CODE_BATTLE_GRADING_QUEUE_KEY, payload.json());
+                        redisTemplate.opsForList().leftPush(CODE_BATTLE_AI_QUEUE_KEY, payload.json());
                         CodeBattleMatch match = matchRepository.getReferenceById(payload.matchId());
                         match.setStatus(MatchStatus.QUEUED);
                         matchRepository.save(match);
+                        log.info("Payload pushed to Redis and match status updated - matchId: {}", payload.matchId());
                     } catch (Exception e) {
                         log.error("Failed to push payload to Redis or update match status - matchId: {}", payload.matchId(), e);
                     }

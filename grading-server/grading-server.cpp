@@ -160,10 +160,9 @@ int main(int argc, char* argv[]) {
         // Redis 연결 설정
         auto redis = Redis(redis_url);
         std::cout << "[Worker] 코드 배틀 서버 시작...\n";
-
         while (true) {
             try {
-            auto item = redis.brpop({"code_battle_test_queue", "code_battle_grading_queue", "code_battle_swiss_league_queue", "code_battle_full_league_queue"}, 0);
+            auto item = redis.brpop({"code_battle_test_queue", "code_battle_ai_queue", "code_battle_swiss_league_queue", "code_battle_full_league_queue"}, 0);
             if (!item) continue;
             std::string queue_name = item->first;
             std::string json_str = item->second;
@@ -257,19 +256,19 @@ int main(int argc, char* argv[]) {
             }
             else {
     
-                long long match_id_num = data["submissionId"];
+                long long match_id_num = data["matchId"];
                 std::string match_id = std::to_string(match_id_num);
     
                 std::regex valid_id_regex("^[a-zA-Z0-9_-]+$");
                 if (!std::regex_match(match_id, valid_id_regex)) {
-                    std::cout << "[보안 경고] 유효하지 않은 submissionId : " << match_id << std::endl;
+                    std::cout << "[보안 경고] 유효하지 않은 matchId : " << match_id << std::endl;
                     continue;
                 }
                 
                 //int time_limit_sec = data["timeLimitSec"];
                 int time_limit_sec = 1000;
                 int memory_limit_mb = std::min(data.contains("memoryLimitMb") ? (int)data["memoryLimitMb"] * 3 : 512, 2048);
-                std::string work_dir = "./" + match_id;
+                std::string work_dir = "./work_dir/" + match_id;
                 std::string abs_work_dir = fs::absolute(work_dir).string();
                 std::string container_name = "cb_match_" + match_id;
     
@@ -318,11 +317,10 @@ int main(int argc, char* argv[]) {
                 {
                     std::cout << "실행 및 채점 중..." << std::endl;
                     std::string run_cmd = "timeout -k 5s " + std::to_string(time_limit_sec) + "s " +
-                                        "docker run -i --rm --name " + container_name +
+                                        "docker run --rm --name " + container_name +
                                         " -v " + abs_work_dir + ":/app -w /app " +
                                         "--memory=" + std::to_string(memory_limit_mb) + "m --network=none code-battle-env " +
                                         "./judge ./player1 ./player2 2>&1";
-
                     CmdResult run_res = exec_cmd(run_cmd);
 
                     // zombie 컨테이너 정리 (이미 종료됐으면 무해)
@@ -376,7 +374,7 @@ int main(int argc, char* argv[]) {
                         }
                     }
                 }
-                if (queue_name == "code_battle_grading_queue")
+                if (queue_name == "code_battle_ai_queue")
                 {
                     result_json["aiOrder"] = data["aiOrder"];
                     redis.lpush("code_battle_ai_result_queue", result_json.dump());
