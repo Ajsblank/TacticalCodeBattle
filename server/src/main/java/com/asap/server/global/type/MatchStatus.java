@@ -5,7 +5,8 @@ import java.util.Locale;
 import com.fasterxml.jackson.annotation.JsonCreator;
 
 public enum MatchStatus {
-  READY, RUNNING, FINISHED, CANCELED;
+  READY, RUNNING, FINISHED, CANCELED,
+  PENDING, QUEUED, DONE, FAILED;
 
   @JsonCreator
   public static MatchStatus from(String value) {

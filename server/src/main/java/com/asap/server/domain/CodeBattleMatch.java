@@ -2,8 +2,12 @@ package com.asap.server.domain;
 
 import java.time.LocalDateTime;
 
+import com.asap.server.global.type.MatchStatus;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.ForeignKey;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
@@ -48,6 +52,10 @@ public class CodeBattleMatch {
   @JoinColumn(name = "user2_submission_id", foreignKey = @ForeignKey(name = "fk_match_user2_submission"))
   private CodeBattleSubmission user2Submission;
 
+  @Enumerated(EnumType.STRING)
+  @Column(name = "status", nullable = false)
+  private MatchStatus status = MatchStatus.PENDING;
+  
   @ManyToOne
   @JoinColumn(name = "winner_id", foreignKey = @ForeignKey(name = "fk_match_winner"))
   private Users winner;

@@ -1,0 +1,2 @@
+ALTER TABLE profile
+ALTER COLUMN image TYPE TEXT;

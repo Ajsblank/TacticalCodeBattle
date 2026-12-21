@@ -1,11 +1,15 @@
 package com.asap.server.service;
 
+import java.util.ArrayList;
 import java.util.List;
+
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionSynchronization;
 
 import com.asap.server.domain.CodeBattleContest;
 import com.asap.server.domain.CodeBattleExampleAI;
@@ -17,6 +21,7 @@ import com.asap.server.dto.request.CodeBattleTestRequest;
 import com.asap.server.dto.request.CodeSubmitRequest;
 import com.asap.server.dto.request.ManualSubmissionRequest;
 import com.asap.server.dto.response.CodeSubmitResponse;
+import com.asap.server.global.type.MatchStatus;
 import com.asap.server.repository.CodeBattleContestRepository;
 import com.asap.server.repository.CodeBattleExampleAIRepository;
 import com.asap.server.repository.CodeBattleMatchRepository;
@@ -43,6 +48,9 @@ public class CodeService {
     private static final String CODE_BATTLE_TEST_QUEUE_KEY = "code_battle_test_queue";
     private final RedisTemplate<String, String> redisTemplate;
     private final ObjectMapper objectMapper;
+
+    private record Payload(Long matchId, String json) {
+    }
 
     @Transactional
     public CodeSubmitResponse submitCode(Long userId, CodeSubmitRequest request) {
@@ -85,15 +93,16 @@ public class CodeService {
             log.info("MANUAL 모드 - 최신 제출 코드 저장 스킵 (기존 선택 유지)");
         }
 
+        List<Payload> payloads = new ArrayList<>();
         for (CodeBattleExampleAI ai : aiList) {
             Users aiUser = userRepository.getReferenceById(1L);
-            Users submitter = submission.getUser();
+            Users submitter = user;
 
             CodeBattleMatch aiMatch = CodeBattleMatch.builder()
                     .contest(contest)
-                    .user1(submitter) 
-                    .user2(aiUser) 
-                    .winner(null) 
+                    .user1(submitter)
+                    .user2(aiUser)
+                    .winner(null)
                     .log(null)
                     .aiOrder(ai.getExampleOrder())
                     .build();
@@ -115,14 +124,28 @@ public class CodeService {
             languagesNode.put("player1", request.getLanguage().name().toLowerCase());
             languagesNode.put("player2", ai.getLanguage().name().toLowerCase());
             try {
-                String jsonPayload = objectMapper.writeValueAsString(rootNode);
-                redisTemplate.opsForList().leftPush(CODE_BATTLE_GRADING_QUEUE_KEY, jsonPayload);
+                payloads.add(new Payload(aiMatch.getId(), objectMapper.writeValueAsString(rootNode)));
+
             } catch (Exception e) {
-                log.error("Redis 큐에 제출 코드 등록 실패 - submissionId: {}, aiOrder: {}", submission.getId(),
-                        ai.getExampleOrder(), e);
-                throw new RuntimeException("제출 코드 등록 중 오류가 발생했습니다.");
+                log.error("JSON 변환 실패 - matchId: {}", aiMatch.getId(), e);
+                throw new RuntimeException("JSON 변환 중 오류가 발생했습니다.", e);
             }
         }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                for (Payload payload : payloads) {
+                    try{
+                        redisTemplate.opsForList().leftPush(CODE_BATTLE_GRADING_QUEUE_KEY, payload.json());
+                        CodeBattleMatch match = matchRepository.getReferenceById(payload.matchId());
+                        match.setStatus(MatchStatus.QUEUED);
+                        matchRepository.save(match);
+                    } catch (Exception e) {
+                        log.error("Failed to push payload to Redis or update match status - matchId: {}", payload.matchId(), e);
+                    }
+                }
+            }
+        });
 
         return new CodeSubmitResponse(true, "코드 배틀 제출 완료 (ID: " + submission.getId() + ")");
     }
@@ -143,14 +166,13 @@ public class CodeService {
         Users verifyUser = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 사용자입니다."));
         CodeBattleMatch verifyMatch = CodeBattleMatch.builder()
-                    .contest(contest)
-                    .user1(verifyUser) 
-                    .user2(verifyUser) 
-                    .winner(null) 
-                    .log(null)
-                    .build();
-            matchRepository.save(verifyMatch);
-
+                .contest(contest)
+                .user1(verifyUser)
+                .user2(verifyUser)
+                .winner(null)
+                .log(null)
+                .build();
+        matchRepository.save(verifyMatch);
 
         ObjectNode rootNode = objectMapper.createObjectNode();
         rootNode.put("matchId", verifyMatch.getId());
@@ -208,7 +230,7 @@ public class CodeService {
     }
 
     public Long getParticipantSubmission(Long contestId, Long userId) {
-        if(!contestRepository.existsById(contestId)) {
+        if (!contestRepository.existsById(contestId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "존재하지 않는 대회입니다.");
         }
         CodeBattleParticipant participant = participantRepository
