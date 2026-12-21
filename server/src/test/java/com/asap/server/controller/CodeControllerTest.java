@@ -88,7 +88,7 @@ class CodeControllerTest {
     @Test
     @DisplayName("코드 제출 성공 - 응답 반환 및 채점 큐에 등록")
     void submitBattle_success() {
-        CodeBattleExampleAI ai = new CodeBattleExampleAI(testContest, 1L, "AI description", "int main(){return 1;}");
+        CodeBattleExampleAI ai = new CodeBattleExampleAI(testContest, 1L, "AI description", "int main(){return 1;}",Language.CPP);
         Users aiUser = Users.builder().id(1L).email("ai@system.com").password("").build();
 
         when(contestRepository.findById(1L)).thenReturn(Optional.of(testContest));
