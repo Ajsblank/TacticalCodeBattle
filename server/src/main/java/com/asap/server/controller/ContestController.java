@@ -91,7 +91,7 @@ public class ContestController {
     }
 
     @GetMapping("/{contestId}/mySubmission")
-    @Operation(summary = "내 제출 및 AI 결과 조회", description = "내가 해당 대회에 제출한 코드와 샘플 AI와의 대결 결과를 조회합니다.")
+    @Operation(summary = "내 제출 및 AI 결과 조회", description = "제출별 언어, 제출 시각과 AI 매치 결과를 조회합니다. 코드 본문은 포함하지 않습니다.")
     public ResponseEntity<List<CodeBattleMySubmissionResponse>> getMySubmissionWithAi(
             @AuthenticationPrincipal Long userId,
             @PathVariable Long contestId) {

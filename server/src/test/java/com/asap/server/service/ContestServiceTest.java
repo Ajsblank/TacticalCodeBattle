@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.mock;
 
 import java.io.IOException;
 import java.time.LocalDateTime;
@@ -38,12 +39,15 @@ import com.asap.server.dto.request.UpdateContestRequest;
 import com.asap.server.dto.response.ContestDetailResponse;
 import com.asap.server.dto.response.ContestDetailAdminResponse;
 import com.asap.server.dto.response.ContestCreateResponse;
+import com.asap.server.dto.response.CodeBattleMySubmissionResponse;
 import com.asap.server.global.type.ContestStatus;
 import com.asap.server.global.type.Language;
+import com.asap.server.global.type.MatchStatus;
 import com.asap.server.repository.CodeBattleContestRepository;
 import com.asap.server.repository.CodeBattleExampleAIRepository;
 import com.asap.server.repository.CodeBattleMatchRepository;
 import com.asap.server.repository.CodeBattleSampleCodeRepository;
+import com.asap.server.repository.CodeBattleSubmissionRepository;
 import com.asap.server.repository.ContestReviewerRepository;
 import com.asap.server.repository.usersRepository;
 
@@ -67,6 +71,8 @@ class ContestServiceTest {
         private CodeBattleMatchRepository matchRepository;
         @Mock
         private CodeBattleSampleCodeRepository sampleCodeRepository;
+        @Mock
+        private CodeBattleSubmissionRepository submissionRepository;
 
         @InjectMocks
         private ContestService contestService;
@@ -93,6 +99,46 @@ class ContestServiceTest {
         @AfterEach
         void tearDown() {
                 TransactionSynchronizationManager.clearSynchronization();
+        }
+
+        @Test
+        void mySubmissions_includeEmptyAndPendingMatches() {
+                var first = mock(CodeBattleSubmissionRepository.SubmissionSummary.class);
+                var second = mock(CodeBattleSubmissionRepository.SubmissionSummary.class);
+                var completed = mock(CodeBattleMatchRepository.SubmissionMatch.class);
+                var pending = mock(CodeBattleMatchRepository.SubmissionMatch.class);
+                when(first.getSubmissionId()).thenReturn(10L);
+                when(first.getLanguage()).thenReturn(Language.CPP);
+                when(second.getSubmissionId()).thenReturn(11L);
+                when(second.getLanguage()).thenReturn(Language.JAVA);
+                when(completed.getSubmissionId()).thenReturn(10L);
+                when(completed.getMatchId()).thenReturn(20L);
+                when(completed.getAiId()).thenReturn(1L);
+                when(completed.getMatchStatus()).thenReturn(MatchStatus.DONE);
+                when(completed.getWinnerId()).thenReturn(2L);
+                when(completed.getLog()).thenReturn("WIN LOSE");
+                when(pending.getSubmissionId()).thenReturn(10L);
+                when(pending.getMatchId()).thenReturn(21L);
+                when(pending.getAiId()).thenReturn(2L);
+                when(pending.getMatchStatus()).thenReturn(MatchStatus.QUEUED);
+                when(submissionRepository.findSummaries(5L, 2L)).thenReturn(List.of(first, second));
+                when(matchRepository.findAiMatchesForSubmissions(List.of(10L, 11L), 5L, 2L, 1L))
+                                .thenReturn(List.of(completed, pending));
+
+                List<CodeBattleMySubmissionResponse> result = contestService.getMySubmissionsWithAi(2L, 5L);
+
+                assertThat(result).hasSize(2);
+                assertThat(result.get(0).results()).extracting(CodeBattleMySubmissionResponse.MatchResult::status)
+                                .containsExactly("WIN", "PENDING");
+                assertThat(result.get(0).results().get(0).log()).isEqualTo("WIN LOSE");
+                assertThat(result.get(1).results()).isEmpty();
+        }
+
+        @Test
+        void mySubmissions_emptyDoesNotQueryMatches() {
+                when(submissionRepository.findSummaries(5L, 2L)).thenReturn(List.of());
+                assertThat(contestService.getMySubmissionsWithAi(2L, 5L)).isEmpty();
+                verifyNoInteractions(matchRepository);
         }
         // ─────────────────────────────────────────────────────────────
         // createUncertifiedContest

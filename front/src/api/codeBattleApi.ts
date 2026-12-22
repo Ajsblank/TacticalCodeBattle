@@ -142,15 +142,17 @@ export const getContestDetail = async (contestId: number): Promise<ContestDetail
 };
 
 export interface ContestMatchResult {
+  matchId: number;
   aiId: number;
-  status: "WIN" | "LOSS" | "DRAW";
-  log: string;
+  status: "WIN" | "LOSS" | "DRAW" | "PENDING" | "FAILED";
+  log: string | null;
 }
 
 export interface ContestSubmissionResponse {
   submissionId: number;
-  code: string;
-  result: ContestMatchResult;
+  language: string;
+  submittedAt: string | null;
+  results: ContestMatchResult[];
 }
 
 // ── 대회 참가 — POST /api/contests/{contestId}/join ──
@@ -179,16 +181,14 @@ export const selectSubmissionCode = async (contestId: number, submissionId: numb
   await api.post(`/api/code/submit/contest/${contestId}/codeSelect`, { submissionId });
 };
 
-// ── 선택된 출전 코드 조회 — GET /api/code/submit/{contestId} ──
-// 백엔드: 200 + Long(숫자) | 200 + null(선택 없음) | 401(비로그인)
+// ── 선택된 출전 코드 조회 — GET /api/code/submit/{contestId}/final ──
 export const getMySelectedSubmission = async (contestId: number): Promise<number | null> => {
-  try {
-    const { data } = await api.get<number | null>(`/api/code/submit/${contestId}`);
-    return data ?? null;
-  } catch (e: any) {
-    if (e?.response?.status === 404 || e?.response?.status === 433) return null;
-    throw e;
+  const { data } = await api.get<unknown>(`/api/code/submit/${contestId}/final`);
+  if (data === "" || data == null) return null;
+  if (typeof data !== "number" || !Number.isSafeInteger(data) || data <= 0) {
+    throw new Error("출전 코드 조회 응답이 올바르지 않습니다.");
   }
+  return data;
 };
 
 // ── 세션 목록 조회 — GET /api/contests/{contestId}/sessionList ──

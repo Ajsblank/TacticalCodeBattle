@@ -8,6 +8,8 @@ export interface BattleMatchResult {
   matchId: number;
   winner: string; // userId와 일치하면 내가 이긴 것
   log: string;
+  aiId?: number;
+  state?: "pending" | "failed";
 }
 
 // ── 제출 종합 결과 (모든 매치 완료 후 수신) — 정규 타입 ──

@@ -140,7 +140,8 @@ public class RedisResultWorker implements CommandLineRunner, DisposableBean {
         log.info("🤖 AI 결과 처리 Log \n {}", rawData);
         CodeBattleMatchResult result = objectMapper.readValue(rawData, CodeBattleMatchResult.class);
         Long matchId = result.getMatchId();
-
+        // 아래 코드 정상 호출해
+        log.info("matchresult: {}", objectMapper.writeValueAsString(result));
         CodeBattleMatch aiMatch = matchRepository.findById(matchId)
                 .orElseThrow(() -> new RuntimeException("매치를 찾을 수 없습니다.: " + matchId));
         // submission 조회 삭제

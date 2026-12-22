@@ -14,7 +14,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 
 import com.asap.server.domain.CodeBattleContest;
 import com.asap.server.domain.CodeBattleExampleAI;
-import com.asap.server.domain.CodeBattleMatch;
 import com.asap.server.domain.CodeBattleSampleCode;
 import com.asap.server.domain.ContestReviewer;
 import com.asap.server.domain.Users;
@@ -25,7 +24,6 @@ import com.asap.server.dto.request.ExampleAiRequest;
 import com.asap.server.dto.request.SampleCodeRequest;
 import com.asap.server.dto.request.UpdateContestRequest;
 import com.asap.server.dto.request.ValidateContestRequest;
-import com.asap.server.dto.response.CodeBattleAiMatchResult;
 import com.asap.server.dto.response.CodeBattleMySubmissionResponse;
 import com.asap.server.dto.response.ContestCreateResponse;
 import com.asap.server.dto.response.ContestDetailAdminResponse;
@@ -35,10 +33,12 @@ import com.asap.server.dto.response.ExampleAiResponse;
 import com.asap.server.dto.response.SampleCodeResponse;
 import com.asap.server.global.type.ContestStatus;
 import com.asap.server.global.type.Language;
+import com.asap.server.global.type.MatchStatus;
 import com.asap.server.repository.CodeBattleContestRepository;
 import com.asap.server.repository.CodeBattleExampleAIRepository;
 import com.asap.server.repository.CodeBattleMatchRepository;
 import com.asap.server.repository.CodeBattleSampleCodeRepository;
+import com.asap.server.repository.CodeBattleSubmissionRepository;
 import com.asap.server.repository.ContestReviewerRepository;
 import com.asap.server.repository.usersRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -60,6 +60,7 @@ public class ContestService {
     private final ContestRunService contestRun;
     private final ContestReviewerRepository contestReviewerRepository;
     private final CodeBattleMatchRepository matchRepository;
+    private final CodeBattleSubmissionRepository submissionRepository;
     private final CodeBattleSampleCodeRepository sampleCodeRepository;
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
@@ -432,18 +433,35 @@ public class ContestService {
 
     @Transactional(readOnly = true)
     public List<CodeBattleMySubmissionResponse> getMySubmissionsWithAi(Long userId, Long contestId) {
+        var submissions = submissionRepository.findSummaries(contestId, userId);
+        if (submissions.isEmpty()) {
+            return List.of();
+        }
 
-        // 해당 유저가 AI와 진행한 모든 매치 기록 조회
-        List<CodeBattleMatch> matches = matchRepository.findByUser1_IdAndContest_Id(userId, contestId);
+        var submissionIds = submissions.stream().map(s -> s.getSubmissionId()).toList();
+        var resultsBySubmission = matchRepository.findAiMatchesForSubmissions(submissionIds, contestId, userId, 1L)
+                .stream().collect(Collectors.groupingBy(match -> match.getSubmissionId(),
+                        Collectors.mapping(match -> {
+                            String status;
+                            if (match.getMatchStatus() == MatchStatus.FAILED
+                                    || match.getMatchStatus() == MatchStatus.CANCELED) {
+                                status = "FAILED";
+                            } else if (match.getMatchStatus() != MatchStatus.DONE) {
+                                status = "PENDING";
+                            } else if (match.getWinnerId() == null) {
+                                status = "DRAW";
+                            } else {
+                                status = match.getWinnerId().equals(userId) ? "WIN" : "LOSS";
+                            }
+                            return new CodeBattleMySubmissionResponse.MatchResult(
+                                    match.getMatchId(), match.getAiId(), status, match.getLog());
+                        }, Collectors.toList())));
 
-        return matches.stream()
-                .filter(match -> !"PENDING".equals(match.getResult()))
-                .map(match -> {
-                    CodeBattleAiMatchResult aiResult = CodeBattleAiMatchResult.from(match, userId);
-
-                    return CodeBattleMySubmissionResponse.of(match.getUser1Submission(), aiResult);
-                })
-                .collect(Collectors.toList());
+        return submissions.stream()
+                .map(submission -> new CodeBattleMySubmissionResponse(
+                        submission.getSubmissionId(), submission.getLanguage(), submission.getSubmittedAt(),
+                        resultsBySubmission.getOrDefault(submission.getSubmissionId(), List.of())))
+                .toList();
     }
 
     // 대회 영구 삭제

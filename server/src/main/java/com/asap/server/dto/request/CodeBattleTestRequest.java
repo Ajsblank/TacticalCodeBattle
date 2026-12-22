@@ -12,7 +12,7 @@ import lombok.Setter;
 @Setter
 public class CodeBattleTestRequest {
     @NotNull
-    private Long ContestId;
+    private Long contestId;
     @Column(columnDefinition = "language1", nullable = false)
     private Language language1;
     @Column(columnDefinition = "language2", nullable = false)

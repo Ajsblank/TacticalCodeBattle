@@ -174,15 +174,15 @@ describe('submitCode()', () => {
 describe('getMyBattleSubmissions()', () => {
   it('특정 유저의 제출 내역을 반환한다', async () => {
     const mockSubmissions = [
-      { submissionId: 1, code: 'code1', result: { aiId: 10, status: 'WIN', log: '' } },
-      { submissionId: 2, code: 'code2', result: { aiId: 10, status: 'LOSS', log: '' } },
+      { submissionId: 1, language: 'CPP', submittedAt: '2026-01-01T00:00:00', results: [{ matchId: 3, aiId: 10, status: 'WIN', log: '' }] },
+      { submissionId: 2, language: 'PYTHON', submittedAt: '2026-01-02T00:00:00', results: [] },
     ];
     mockApi.get.mockResolvedValue({ data: mockSubmissions });
 
     const result = await getMyBattleSubmissions(5);
 
     expect(result).toHaveLength(2);
-    expect(result[0].result.status).toBe('WIN');
+    expect(result[0].results[0].status).toBe('WIN');
     expect(mockApi.get).toHaveBeenCalledWith('/api/contests/5/mySubmission');
   });
 });
@@ -200,7 +200,18 @@ describe('제출 코드 API', () => {
     await selectSubmissionCode(5, 8);
     await expect(getMySelectedSubmission(5)).resolves.toBe(8);
     expect(mockApi.post).toHaveBeenCalledWith('/api/code/submit/contest/5/codeSelect', { submissionId: 8 });
-    expect(mockApi.get).toHaveBeenCalledWith('/api/code/submit/5');
+    expect(mockApi.get).toHaveBeenCalledWith('/api/code/submit/5/final');
+  });
+
+  it('선택된 출전 코드가 없는 빈 응답을 처리하고 조회 실패는 전파한다', async () => {
+    mockApi.get.mockResolvedValueOnce({ data: '' }).mockRejectedValueOnce(new Error('조회 실패'));
+    await expect(getMySelectedSubmission(5)).resolves.toBeNull();
+    await expect(getMySelectedSubmission(5)).rejects.toThrow('조회 실패');
+  });
+
+  it('잘못된 출전 코드 응답을 거부한다', async () => {
+    mockApi.get.mockResolvedValue({ data: 'int main() {}' });
+    await expect(getMySelectedSubmission(5)).rejects.toThrow('출전 코드 조회 응답이 올바르지 않습니다.');
   });
 });
 

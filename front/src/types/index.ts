@@ -60,4 +60,5 @@ export interface SubmitRequest {
 export interface SubmitResponse {
   success: boolean;
   message: string;
+  submissionId: number;
 }

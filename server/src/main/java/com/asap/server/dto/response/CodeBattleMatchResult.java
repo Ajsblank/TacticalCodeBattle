@@ -12,4 +12,5 @@ public class CodeBattleMatchResult {
     private int winner;
     private String log;
     private Long aiOrder;
+    private String status;
 }

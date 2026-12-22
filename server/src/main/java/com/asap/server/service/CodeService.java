@@ -21,7 +21,6 @@ import com.asap.server.dto.request.CodeBattleTestRequest;
 import com.asap.server.dto.request.CodeSubmitRequest;
 import com.asap.server.dto.request.ManualSubmissionRequest;
 import com.asap.server.dto.response.CodeSubmitResponse;
-import com.asap.server.global.type.MatchStatus;
 import com.asap.server.repository.CodeBattleContestRepository;
 import com.asap.server.repository.CodeBattleExampleAIRepository;
 import com.asap.server.repository.CodeBattleMatchRepository;
@@ -44,6 +43,7 @@ public class CodeService {
     private final CodeBattleContestRepository contestRepository;
     private final CodeBattleSubmissionRepository submissionRepository;
     private final CodeBattleParticipantRepository participantRepository;
+    private final MatchQueueStatusService matchQueueStatusService;
     private static final String CODE_BATTLE_AI_QUEUE_KEY = "code_battle_ai_queue";
     private static final String CODE_BATTLE_TEST_QUEUE_KEY = "code_battle_test_queue";
     private final RedisTemplate<String, String> redisTemplate;
@@ -102,6 +102,7 @@ public class CodeService {
                     .contest(contest)
                     .user1(submitter)
                     .user2(aiUser)
+                    .user1Submission(submission)
                     .winner(null)
                     .log(null)
                     .aiOrder(ai.getExampleOrder())
@@ -135,20 +136,24 @@ public class CodeService {
             @Override
             public void afterCommit() {
                 for (Payload payload : payloads) {
-                    try{
-                        redisTemplate.opsForList().leftPush(CODE_BATTLE_AI_QUEUE_KEY, payload.json());
-                        CodeBattleMatch match = matchRepository.getReferenceById(payload.matchId());
-                        match.setStatus(MatchStatus.QUEUED);
-                        matchRepository.save(match);
-                        log.info("Payload pushed to Redis and match status updated - matchId: {}", payload.matchId());
+                    try {
+                        matchQueueStatusService.markQueued(payload.matchId());
                     } catch (Exception e) {
-                        log.error("Failed to push payload to Redis or update match status - matchId: {}", payload.matchId(), e);
+                        log.error("Failed to mark match as QUEUED; payload was not sent - matchId: {}", payload.matchId(), e);
+                        continue;
+                    }
+                    try {
+                        redisTemplate.opsForList().leftPush(CODE_BATTLE_AI_QUEUE_KEY, payload.json());
+                        log.info("Payload pushed to Redis - matchId: {}", payload.matchId());
+                    } catch (Exception e) {
+                        log.error("Failed to confirm Redis payload delivery; match remains QUEUED and requires investigation - matchId: {}",
+                                payload.matchId(), e);
                     }
                 }
             }
         });
 
-        return new CodeSubmitResponse(true, "코드 배틀 제출 완료 (ID: " + submission.getId() + ")");
+        return new CodeSubmitResponse(true, "코드 배틀 제출 완료 (ID: " + submission.getId() + ")", submission.getId());
     }
 
     public String getSubmitCode(Long submissionId, Long userId) {
@@ -179,7 +184,6 @@ public class CodeService {
         rootNode.put("matchId", verifyMatch.getId());
         rootNode.put("timeLimitSec", contest.getTimeLimitSec());
         rootNode.put("memoryLimitMb", contest.getMemoryLimitMB());
-        rootNode.put("aiOrder", 0L);
         rootNode.put("userId", userId);
 
         // 검증 큐는 현재 다른 큐와 형식 불일치

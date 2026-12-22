@@ -180,8 +180,8 @@ int main(int argc, char* argv[]) {
                 };
                 std::string test_id = data.contains("jobId")
                     ? json_to_str(data["jobId"])
-                    : json_to_str(data["userId"]) + "_" + std::to_string(std::time(nullptr));
-                std::string work_dir = "./test_" + test_id;
+                    : json_to_str(data["userId"]) + "_" + json_to_str(data["matchId"]);
+                std::string work_dir = "./work_dir/" + test_id;
                 std::string abs_work_dir = fs::absolute(work_dir).string();
                 // 컨테이너 이름: 타임아웃/비정상 종료 후 docker rm -f 로 zombie 컨테이너 정리에 사용
                 std::string container_name = "cb_test_" + test_id;
@@ -229,11 +229,10 @@ int main(int argc, char* argv[]) {
                     // -k 5s: SIGTERM 후 5초 내 미종료 시 SIGKILL로 강제 종료
                     // --name: zombie 컨테이너를 이름으로 추적해 docker rm -f 로 정리 가능
                     std::string run_cmd = "timeout -k 5s " + std::to_string(time_limit_sec) + "s " +
-                                        "docker run -i --rm --name " + container_name +
+                                        "docker run --rm --name " + container_name +
                                         " -v " + abs_work_dir + ":/app -w /app " +
                                         "--memory=512m --network=none code-battle-env " +
                                         "./judge ./player1 ./player2 2>&1";
-
                     CmdResult run_res = exec_cmd(run_cmd);
 
                     // 컨테이너가 zombie로 남아있을 경우 강제 정리 (이미 종료됐으면 무해)
@@ -265,9 +264,8 @@ int main(int argc, char* argv[]) {
                     continue;
                 }
                 
-                //int time_limit_sec = data["timeLimitSec"];
-                int time_limit_sec = 1000;
-                int memory_limit_mb = std::min(data.contains("memoryLimitMb") ? (int)data["memoryLimitMb"] * 3 : 512, 2048);
+                int time_limit_sec = data["timeLimitSec"];
+                int memory_limit_mb = std::min(data.contains("memoryLimitMb") ? (int)data["memoryLimitMb"] * 3 : 128, 2048);
                 std::string work_dir = "./work_dir/" + match_id;
                 std::string abs_work_dir = fs::absolute(work_dir).string();
                 std::string container_name = "cb_match_" + match_id;

@@ -67,40 +67,35 @@ function compareSubmissions(a: LocalSubmission, b: LocalSubmission): number {
   return (a.submissionId ?? 0) - (b.submissionId ?? 0);
 }
 
-// 동일 submissionId를 가진 항목 그룹을 하나의 LocalSubmission으로 변환
-function serverGroupToLocal(group: ContestSubmissionResponse[], userId: string): LocalSubmission {
-  const first = group[0];
-
-  const matchMap = new Map<number, BattleMatchResult>();
-  for (const item of group) {
-    const { aiId, status, log } = item.result;
-    if (!log || !log.trim()) continue;
-    if (matchMap.has(aiId)) continue; // 같은 aiId 중복 제거
-    const winner = status === "WIN" ? userId : status === "DRAW" ? "draw" : "ai";
-    matchMap.set(aiId, { matchId: aiId, winner, log });
-  }
-  const matches: BattleMatchResult[] = Array.from(matchMap.values());
-
-  const uniqueAiCount = new Set(group.map(item => item.result.aiId)).size;
-  const allComplete = matchMap.size === uniqueAiCount && uniqueAiCount > 0;
-  const wins   = matches.filter(m => m.winner === userId).length;
-  const losses = matches.filter(m => m.winner !== userId && m.winner !== "draw").length;
+function serverSubmissionToLocal(item: ContestSubmissionResponse, userId: string): LocalSubmission {
+  const matches: BattleMatchResult[] = item.results.map(({ matchId, aiId, status, log }) => ({
+    matchId,
+    aiId,
+    winner: status === "WIN" ? userId : status === "DRAW" ? "draw" : "ai",
+    log: log ?? "",
+    state: status === "PENDING" ? "pending" : status === "FAILED" ? "failed" : undefined,
+  }));
+  const completed = matches.filter(m => !m.state);
+  const allComplete = matches.length > 0 && completed.length === matches.length;
+  const wins = completed.filter(m => m.winner === userId).length;
+  const losses = completed.filter(m => m.winner !== userId && m.winner !== "draw").length;
 
   return {
-    submissionId: first.submissionId,
-    submittedAt:  null,
-    language: "",
+    submissionId: item.submissionId,
+    submittedAt: item.submittedAt ? parseServerDate(item.submittedAt) : null,
+    language: item.language,
     success:  true,
     message:  "",
     wins:    allComplete ? wins   : undefined,
     losses:  allComplete ? losses : undefined,
     matches,
     finalized: allComplete,
+    error: matches.some(m => m.state === "failed") ? "채점 중 오류가 발생했습니다." : undefined,
   };
 }
 
 // ── 매치 상세 행 ──
-function MatchRow({ match, index, hasVisualization, onLogClick, codeOpen, canShowCode, onCodeToggle }: {
+function MatchRow({ match, index, userId, hasVisualization, onLogClick, codeOpen, canShowCode, onCodeToggle }: {
   match: BattleMatchResult;
   index: number;
   userId: string;
@@ -111,14 +106,19 @@ function MatchRow({ match, index, hasVisualization, onLogClick, codeOpen, canSho
   onCodeToggle: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  const { label, cls }  = parseMyResult(match.log);
+  const { label, cls }  = match.state === "pending"
+    ? { label: "채점 중", cls: "ms-winner--draw" }
+    : match.state === "failed"
+      ? { label: "오류", cls: "ms-winner--ai" }
+      : match.log.trim() ? parseMyResult(match.log)
+      : { label: match.winner === userId ? "WIN" : match.winner === "draw" ? "DRAW" : "LOSS", cls: "" };
   const hasLog          = !!match.log?.trim();
 
   return (
     <>
       <tr className="ms-match-row">
         <td className="ms-match-num">#{index + 1}</td>
-        <td className="ms-match-ai">AI #{index + 1}</td>
+        <td className="ms-match-ai">AI #{match.aiId ?? index + 1}</td>
         <td>
           <span className={cls}>{label}</span>
         </td>
@@ -221,9 +221,10 @@ function SubmissionItem({ sub, seqNum, userId, hasVisualization, onLogClick, sel
     prevFinalizedRef.current  = sub.finalized;
   }, [sub.matches, sub.wins, sub.losses, sub.finalized, userId]);
 
-  const wins   = sub.finalized && sub.wins   !== undefined ? sub.wins   : sub.matches.filter(m => m.winner === userId).length;
-  const losses = sub.finalized && sub.losses !== undefined ? sub.losses : sub.matches.filter(m => m.winner !== userId && m.winner !== "draw").length;
-  const total  = sub.matches.length;
+  const completed = sub.matches.filter(m => !m.state);
+  const wins   = sub.finalized && sub.wins   !== undefined ? sub.wins   : completed.filter(m => m.winner === userId).length;
+  const losses = sub.finalized && sub.losses !== undefined ? sub.losses : completed.filter(m => m.winner !== userId && m.winner !== "draw").length;
+  const total  = completed.length;
   const draws  = total - wins - losses;
 
   const resultType = sub.error ? "error"
@@ -269,8 +270,8 @@ function SubmissionItem({ sub, seqNum, userId, hasVisualization, onLogClick, sel
             <span className="ms-error-inline">채점 중 오류 발생</span>
           ) : total === 0 ? (
             <span className="ms-pending">
-              <span className="ms-spinner" aria-hidden="true" />
-              채점 중...
+              {sub.matches.length > 0 && <span className="ms-spinner" aria-hidden="true" />}
+              {sub.matches.length > 0 ? "채점 중..." : "매치 결과 없음"}
             </span>
           ) : (
             <>
@@ -280,6 +281,7 @@ function SubmissionItem({ sub, seqNum, userId, hasVisualization, onLogClick, sel
               {" "}
               <span className="ms-loss">{losses}패</span>
               <span className="ms-total"> / {total}전</span>
+              {sub.matches.some(m => m.state === "pending") && <span className="ms-pending"> 채점 중...</span>}
             </>
           )}
         </span>
@@ -330,6 +332,11 @@ function SubmissionItem({ sub, seqNum, userId, hasVisualization, onLogClick, sel
               ))}
             </tbody>
           </table>
+          {sub.matches.length === 0 && (
+            <button className="ms-code-btn" onClick={handleCodeToggle} disabled={!canShowCode}>
+              {codeOpen ? "코드 닫기" : "코드 확인"}
+            </button>
+          )}
 
           {/* 제출 코드 영역 — "코드 확인" 클릭 시 카드 아래에 표시 (language + code) */}
           {codeOpen && (
@@ -381,6 +388,8 @@ const MySubmissionsTab: React.FC<Props> = ({
   const [error, setError]           = useState<string | null>(null);
   const [sseStatus, setSseStatus]   = useState<SseStatus>(getSseStatus);
   const [sortOrder, setSortOrder]   = useState<SortOrder>("newest");
+  const fetchSequence = useRef(0);
+  const selectedFetchSequence = useRef(0);
 
   // 코드 선택(토너먼트 출전) 모드
   const [selectMode,   setSelectMode]   = useState(false);
@@ -388,17 +397,38 @@ const MySubmissionsTab: React.FC<Props> = ({
   const [selecting,    setSelecting]    = useState(false);
   const [selectError,  setSelectError]  = useState<string | null>(null);
   const [chosenId,     setChosenId]     = useState<number | null>(null); // 출전 확정된 submissionId
+  const [chosenError,  setChosenError]  = useState<string | null>(null);
   const [showHelp,     setShowHelp]     = useState(false);
+
+  const fetchSelectedSubmission = useCallback(async () => {
+    const sequence = ++selectedFetchSequence.current;
+    setChosenError(null);
+    try {
+      const selectedId = await getMySelectedSubmission(contestId);
+      if (sequence === selectedFetchSequence.current) setChosenId(selectedId);
+    } catch {
+      if (sequence === selectedFetchSequence.current) {
+        setChosenId(null);
+        setChosenError("출전 코드를 불러오지 못했습니다. 새로고침해 주세요.");
+      }
+    }
+  }, [contestId]);
+
+  useEffect(() => {
+    setChosenId(null);
+    setChosenError(null);
+  }, [contestId]);
 
   const handleConfirmSelect = async () => {
     if (pendingId == null) return;
     setSelecting(true);
     setSelectError(null);
+    selectedFetchSequence.current += 1;
     try {
       await selectSubmissionCode(contestId, pendingId);
-      setChosenId(pendingId);
       setPendingId(null);
       setSelectMode(false);
+      await fetchSelectedSubmission();
     } catch (e: any) {
       const msg = e?.response?.data?.error ?? e?.response?.data?.message ?? "코드 선택에 실패했습니다.";
       setSelectError(typeof msg === "string" ? msg : "코드 선택에 실패했습니다.");
@@ -427,64 +457,36 @@ const MySubmissionsTab: React.FC<Props> = ({
     prevSseStatusRef.current = sseStatus;
   }, [sseStatus, onLocalUpdate]);
 
-  const localSubmissionsRef = useRef(localSubmissions);
-  useEffect(() => { localSubmissionsRef.current = localSubmissions; }, [localSubmissions]);
-
   const fetchFromServer = useCallback(async () => {
+    const sequence = ++fetchSequence.current;
     setLoading(true);
     setError(null);
     try {
       const data = await getMyBattleSubmissions(contestId);
+      if (sequence !== fetchSequence.current) return;
       onLocalUpdate(prev => {
-        // 서버 항목을 submissionId로 그룹화 → 각 그룹을 하나의 LocalSubmission으로 변환
-        const grouped = new Map<number, ContestSubmissionResponse[]>();
-        for (const item of data) {
-          const id = item.submissionId;
-          if (!grouped.has(id)) grouped.set(id, []);
-          grouped.get(id)!.push(item);
-        }
-        const serverItems = Array.from(grouped.values())
-          .map(group => serverGroupToLocal(group, userId))
-          .sort((a, b) => (b.submissionId ?? 0) - (a.submissionId ?? 0));
-
-        // prev의 모든 항목(진행 중·완료 모두)을 순회하며 로컬 데이터를 보존
-        const accountedServerIds = new Set<number>();
-
-        const updatedLocal = prev.map(local => {
-          if (local.submissionId != null) {
-            accountedServerIds.add(local.submissionId);
-            return local; // ID 있음 → 로컬 데이터 그대로 유지 (SSE 결과 보존)
-          }
-          return local;
-        });
-
-        // 로컬에 없는 과거 서버 항목 추가 (새로고침으로 불러온 이전 제출 등)
-        const historical = serverItems.filter(
-          s => s.submissionId != null && !accountedServerIds.has(s.submissionId!)
-        );
-
-        return [...updatedLocal, ...historical]
+        const serverItems = data.map(item => serverSubmissionToLocal(item, userId));
+        const serverIds = new Set(serverItems.map(item => item.submissionId));
+        return [...serverItems, ...prev.filter(item => !serverIds.has(item.submissionId))]
           .sort((a, b) => compareSubmissions(b, a));
       });
     } catch (e: any) {
-      setError(e.response?.data?.message ?? "데이터를 불러오지 못했습니다.");
+      if (sequence === fetchSequence.current) {
+        setError(e.response?.data?.message ?? "데이터를 불러오지 못했습니다.");
+      }
     } finally {
-      setLoading(false);
+      if (sequence === fetchSequence.current) setLoading(false);
     }
   }, [contestId, onLocalUpdate, userId]);
 
   useEffect(() => {
     fetchFromServer();
-  }, [fetchFromServer, refreshKey]);
-
-  // 마운트 시 기존 선택 코드 조회 (페이지 새로고침 후에도 출전 코드 표시 유지)
-  useEffect(() => {
-    getMySelectedSubmission(contestId)
-      .then(res => {
-        if (res != null) setChosenId(res);
-      })
-      .catch(() => {});
-  }, [contestId]);
+    fetchSelectedSubmission();
+    return () => {
+      fetchSequence.current += 1;
+      selectedFetchSequence.current += 1;
+    };
+  }, [fetchFromServer, fetchSelectedSubmission, refreshKey]);
 
   // 정렬 적용 (내부 정렬 — localSubmissions 자체는 항상 최신순 유지)
   const sorted = [...localSubmissions].sort((a, b) =>
@@ -534,13 +536,14 @@ const MySubmissionsTab: React.FC<Props> = ({
               오래된 순
             </button>
           </div>
-          <button className="ms-refresh-btn" onClick={fetchFromServer} disabled={loading} title="새로고침" aria-label="새로고침">
+          <button className="ms-refresh-btn" onClick={() => { fetchFromServer(); fetchSelectedSubmission(); }} disabled={loading} title="새로고침" aria-label="새로고침">
             ↻
           </button>
         </div>
       </div>
 
       {error && <div className="ms-error">{error}</div>}
+      {chosenError && <div className="ms-error" role="alert">{chosenError}</div>}
 
       {selectMode && (
         <div className="ms-select-banner">

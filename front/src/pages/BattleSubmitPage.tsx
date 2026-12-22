@@ -24,7 +24,7 @@ type Tab = "problem" | "submit" | "my-submissions" | "viz1" | "viz2" | "leaderbo
 type SubmitStatus = "idle" | "submitting" | "success" | "error";
 
 export interface LocalSubmission {
-  submissionId?: number;        // 서버 ID (SSE summary 수신 후 채워짐)
+  submissionId?: number;
   submittedAt: Date | null;
   language: string;
   success: boolean;
@@ -90,12 +90,13 @@ const SubmitPage: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState<string>("");
   const [localSubmissions, setLocalSubmissions] = useState<LocalSubmission[]>([]);
   const [submissionsRefreshKey, setSubmissionsRefreshKey] = useState(0);
-  const userIdRef = useRef(user?.id ?? "");
-  useEffect(() => { userIdRef.current = user?.id ?? ""; }, [user?.id]);
 
   const [contestDetail, setContestDetail] = useState<ContestDetail | null>(null);
   const [contestDetailLoading, setContestDetailLoading] = useState(false);
   const [contestDetailError, setContestDetailError] = useState<string | null>(null);
+
+  const isOwner = !!user && !!contestDetail && user.id === String(contestDetail.creator_id);
+  const canReview = isReviewer || (isOwner && contestDetail?.certification === true);
 
   const [joinStatus, setJoinStatus] = useState<"idle" | "joining" | "joined" | "error">(
     () => joinedContestIds.includes(problemId) ? "joined" : "idle"
@@ -112,7 +113,7 @@ const SubmitPage: React.FC = () => {
 
   const TAB_LIST: TabDef[] = [
     ...BASE_TAB_LIST,
-    ...(isReviewer ? [{ id: "review" as Tab, label: "검수" }] : []),
+    ...(canReview ? [{ id: "review" as Tab, label: "검수" }] : []),
   ].map(tab => {
     if (isReviewer && !isContestEnded && !REVIEWER_ALLOWED_TABS.includes(tab.id))
       return { ...tab, disabled: true, tooltip: "검수자는 이용할 수 없습니다" };
@@ -133,8 +134,6 @@ const SubmitPage: React.FC = () => {
   const [showLoginPopup, setShowLoginPopup]       = useState(false);
   const [pendingJoinOnLogin, setPendingJoinOnLogin] = useState(false);
   const [showJoinSuccessPopup, setShowJoinSuccessPopup] = useState(false);
-
-  const isOwner = !!user && !!contestDetail && user.id === String(contestDetail.creator_id);
 
   // 대회 상세 조회
   useEffect(() => {
@@ -200,46 +199,23 @@ const SubmitPage: React.FC = () => {
       setSubmissionsRefreshKey(k => k + 1);
     });
 
-    // 단일 매치 결과 → 최신 제출에 실시간 누적
-    setMatchCallback((raw: BattleMatchResult) => {
-      // 백엔드 포맷 { aiId, status, log } → 프론트 포맷 { matchId, winner, log } 정규화
-      const r = raw as any;
-      const result: BattleMatchResult = ("status" in r)
-        ? {
-            matchId: r.aiId ?? r.matchId ?? 0,
-            winner:  r.status === "WIN"  ? userIdRef.current
-                   : r.status === "DRAW" ? "draw"
-                   : "ai",
-            log: r.log ?? "",
-          }
-        : raw;
-      setLocalSubmissions(prev => {
-        if (prev.length === 0) return prev;
-        const [latest, ...rest] = prev;
-        if (latest.finalized) return prev;
-        if (latest.matches.some(m => m.matchId === result.matchId)) return prev;
-        return [{ ...latest, matches: [...latest.matches, result] }, ...rest];
-      });
+    // 매치 결과는 제출 ID와 함께 조회해 해당 제출에 반영한다.
+    setMatchCallback(() => {
+      setSubmissionsRefreshKey(k => k + 1);
     });
 
-    // 모든 매치 완료 후 종합 결과 → 최신 제출을 서버 확정값으로 교체
+    // 모든 매치 완료 후 종합 결과를 해당 제출에 반영
     setSummaryCallback((summary: SubmissionSummary) => {
-      setLocalSubmissions(prev => {
-        if (prev.length === 0) return prev;
-        const [latest, ...rest] = prev;
-        // summary.matches가 없으면 기존 SSE match-result로 누적된 matches 유지
-        const finalMatches = Array.isArray(summary.matches) && summary.matches.length > 0
-          ? summary.matches
-          : latest.matches;
-        return [{
-          ...latest,
-          submissionId: summary.submissionId,
+      setLocalSubmissions(prev => prev.map(sub =>
+        sub.submissionId === summary.submissionId ? {
+          ...sub,
           wins:    summary.wins,
           losses:  summary.losses,
-          matches: finalMatches,
+          matches: Array.isArray(summary.matches) && summary.matches.length > 0
+            ? summary.matches : sub.matches,
           finalized: true,
-        }, ...rest];
-      });
+        } : sub
+      ));
       // SSE 완료 후 서버에서 최신 제출 목록 재조회 (race condition 해소)
       setSubmissionsRefreshKey(k => k + 1);
     });
@@ -333,13 +309,15 @@ const SubmitPage: React.FC = () => {
         sourceCode: code,
       });
       setLocalSubmissions(prev => [{
+        submissionId: result.submissionId,
         submittedAt,
         language,
         success: result.success,
         message: result.message,
         matches: [],
         finalized: false,
-      }, ...prev]);
+      }, ...prev.filter(sub => sub.submissionId !== result.submissionId)]);
+      setSubmissionsRefreshKey(k => k + 1);
       setResponseMessage(result.message);
       setSubmitStatus("success");
       setShowSuccessModal(true);
@@ -560,7 +538,7 @@ const SubmitPage: React.FC = () => {
           </div>
         )}
 
-        {activeTab === "review" && isReviewer && (
+        {activeTab === "review" && canReview && (
           <div className="full-panel" style={{ overflow: "hidden", display: "flex", flexDirection: "column" }}>
             <ReviewTab contestId={problemId} onLogClick={handleLogClick} />
           </div>
