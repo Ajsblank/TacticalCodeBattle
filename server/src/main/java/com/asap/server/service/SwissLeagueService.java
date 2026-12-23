@@ -58,7 +58,6 @@ public class SwissLeagueService {
   private final ContestSwissRoundRepository swissRoundRepository;
   private final ContestSwissMatchRepository swissMatchRepository;
   private final ContestSwissSessionRepository sessionRepository;
-  // private final ContestRunService contestRunService;
   private final CommonService commonService;
   private final ObjectMapper objectMapper;
   private final LeagueService leagueService;
