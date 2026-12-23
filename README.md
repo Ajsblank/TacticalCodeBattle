@@ -112,7 +112,7 @@ root/
 │   │   ├── components/             # 재사용 UI 컴포넌트
 │   │   ├── pages/                  # 페이지 컴포넌트 (라우팅은 App.tsx 내 switch)
 │   │   ├── context/AppContext.tsx  # 전역 상태 (유저, 현재 페이지)
-│   │   ├── utils/                  # 유틸리티 함수 (약관 로딩 등)
+│   │   ├── utils/                  # 공통 유틸리티 함수
 │   │   └── types/index.ts          # 공통 TypeScript 타입
 │   └── public/
 │       ├── chito_battle_log.html   # 대전 로그 시각화 (게임별 커스텀 HTML)

@@ -4,7 +4,6 @@ import { useApp } from "../context/AppContext";
 import ProfileBadge from "../components/ProfileBadge";
 import ResponsiveNavMenu from "../components/ResponsiveNavMenu";
 import { getContestList, ContestItem } from "../api/codeBattleApi";
-import TermsAgreementModal from "../components/TermsAgreementModal";
 import "./AppLayout.css";
 import "./BattleHomePage.css";
 
@@ -711,9 +710,6 @@ const BattlePage: React.FC = () => {
   // 로그인 필요 팝업
   const [showLoginPopup, setShowLoginPopup] = useState(false);
 
-  // 약관 동의 모달
-  const [showTermsModal, setShowTermsModal] = useState(false);
-
   // 필터 상태
   const [filterStatus, setFilterStatus]       = useState<StatusFilter>("");
   const [filterName,   setFilterName]         = useState("");
@@ -740,16 +736,6 @@ const BattlePage: React.FC = () => {
     window.addEventListener("hashchange", handleHashChange);
     return () => window.removeEventListener("hashchange", handleHashChange);
   }, []);
-
-  // 로그인 후 리다이렉트로 돌아온 경우 pending action 실행
-  useEffect(() => {
-    if (!user) return;
-    const action = localStorage.getItem("loginPendingAction");
-    if (action === "create-contest") {
-      localStorage.removeItem("loginPendingAction");
-      setShowTermsModal(true);
-    }
-  }, [user]);
 
   const handleTabChange = (tab: BattleTab) => {
     window.location.hash = `battle/${tab}`;
@@ -852,17 +838,6 @@ const BattlePage: React.FC = () => {
 
   return (
     <div className="home-page battle-home-page">
-      {/* ── 약관 동의 모달 ── */}
-      <TermsAgreementModal
-        isOpen={showTermsModal}
-        onClose={() => setShowTermsModal(false)}
-        onAgree={() => {
-          setShowTermsModal(false);
-          navigate("create-contest");
-        }}
-        type="contest-hosting"
-      />
-
       {/* ── 로그인 필요 팝업 ── */}
       {showLoginPopup && (
         <div className="bp-popup-overlay" onClick={() => setShowLoginPopup(false)}>
@@ -870,7 +845,7 @@ const BattlePage: React.FC = () => {
             <p className="bp-popup-msg">로그인이 필요한 기능입니다.<br />로그인하러 이동하시겠습니까?</p>
             <div className="bp-popup-btns">
               <button className="bp-popup-btn bp-popup-btn--cancel" onClick={() => setShowLoginPopup(false)}>취소</button>
-              <button className="bp-popup-btn" onClick={() => { setShowLoginPopup(false); localStorage.setItem("loginRedirect","battle"); localStorage.setItem("loginPendingAction","create-contest"); navigate("login"); }}>이동</button>
+              <button className="bp-popup-btn" onClick={() => { setShowLoginPopup(false); localStorage.setItem("loginRedirect", "create-contest"); navigate("login"); }}>이동</button>
             </div>
           </div>
         </div>
@@ -992,7 +967,7 @@ const BattlePage: React.FC = () => {
 
             <div className="bp-contest-header">
               <h2 className="bp-contest-title">대회 목록</h2>
-              <button className="bp-create-contest-btn" onClick={() => user ? setShowTermsModal(true) : setShowLoginPopup(true)}>
+              <button className="bp-create-contest-btn" onClick={() => user ? navigate("create-contest") : setShowLoginPopup(true)}>
                 + 대회 개최
               </button>
             </div>
