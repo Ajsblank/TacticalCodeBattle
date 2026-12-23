@@ -3,6 +3,7 @@ package com.asap.server.service;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import com.asap.server.global.type.ResultType;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -144,15 +145,14 @@ public class FullLeagueService {
         int comp = result.getWinner();
         if (comp == 1) {
             match.setWinner(match.getUser1());
-            match.setResult("WIN1");
+            match.setResult(ResultType.WIN1);
         } else if (comp == 2) {
             match.setWinner(match.getUser2());
-            match.setResult("WIN2");
+            match.setResult(ResultType.WIN2);
         } else if (comp == 0) {
             match.setWinner(null);
-            match.setResult("DRAW");
+            match.setResult(ResultType.DRAW);
         }
-
         match.setLog(result.getLog());
         matchRepository.save(match);
 

@@ -3,7 +3,7 @@ package com.asap.server.domain;
 import java.time.LocalDateTime;
 
 import com.asap.server.global.type.MatchStatus;
-
+import com.asap.server.global.type.ResultType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -28,65 +28,68 @@ import lombok.Setter;
 @NoArgsConstructor
 public class CodeBattleMatch {
 
-  @Id
-  @GeneratedValue(strategy = GenerationType.IDENTITY)
-  private Long id;
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
 
-  @ManyToOne
-  @JoinColumn(name = "contest_id", foreignKey = @ForeignKey(name = "fk_match_contest"))
-  private CodeBattleContest contest;
+    @ManyToOne
+    @JoinColumn(name = "contest_id", foreignKey = @ForeignKey(name = "fk_match_contest"))
+    private CodeBattleContest contest;
 
-  @ManyToOne
-  @JoinColumn(name = "user1_id", foreignKey = @ForeignKey(name = "fk_match_user1"))
-  private Users user1;
+    @ManyToOne
+    @JoinColumn(name = "user1_id", foreignKey = @ForeignKey(name = "fk_match_user1"))
+    private Users user1;
 
-  @ManyToOne
-  @JoinColumn(name = "user2_id", foreignKey = @ForeignKey(name = "fk_match_user2"))
-  private Users user2;
+    @ManyToOne
+    @JoinColumn(name = "user2_id", foreignKey = @ForeignKey(name = "fk_match_user2"))
+    private Users user2;
 
-  @ManyToOne
-  @JoinColumn(name = "user1_submission_id", foreignKey = @ForeignKey(name = "fk_match_user1_submission"))
-  private CodeBattleSubmission user1Submission;
+    @ManyToOne
+    @JoinColumn(name = "user1_submission_id", foreignKey = @ForeignKey(name = "fk_match_user1_submission"))
+    private CodeBattleSubmission user1Submission;
 
-  @ManyToOne
-  @JoinColumn(name = "user2_submission_id", foreignKey = @ForeignKey(name = "fk_match_user2_submission"))
-  private CodeBattleSubmission user2Submission;
+    @ManyToOne
+    @JoinColumn(name = "user2_submission_id", foreignKey = @ForeignKey(name = "fk_match_user2_submission"))
+    private CodeBattleSubmission user2Submission;
 
-  @Enumerated(EnumType.STRING)
-  @Column(name = "status", nullable = false)
-  private MatchStatus status = MatchStatus.PENDING;
-  
-  @ManyToOne
-  @JoinColumn(name = "winner_id", foreignKey = @ForeignKey(name = "fk_match_winner"))
-  private Users winner;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "status", nullable = false)
+    private MatchStatus status = MatchStatus.PENDING;
 
-  @Column(columnDefinition = "TEXT")
-  private String log;
+    @ManyToOne
+    @JoinColumn(name = "winner_id", foreignKey = @ForeignKey(name = "fk_match_winner"))
+    private Users winner;
 
-  @Column(name = "result", nullable = false)
-  private String result = "PENDING";
+    @Column(columnDefinition = "TEXT")
+    private String log;
 
-  @Column(nullable = false)
-  private LocalDateTime created_at;
+    @Enumerated(EnumType.STRING)
+    @Column(name = "result", nullable = false)
+    private ResultType result;
 
-  @Column(name = "ai_order")
-  private Long aiOrder;
+    @Column(nullable = false)
+    private LocalDateTime created_at;
 
-  @Builder
-  public CodeBattleMatch(CodeBattleContest contest, Users user1, Users user2, Users winner, String log,
-      Long aiOrder, CodeBattleSubmission user1Submission, CodeBattleSubmission user2Submission) {
-    this.contest = contest;
-    this.user1 = user1;
-    this.user2 = user2;
-    this.winner = winner;
-    this.log = log;
-    this.aiOrder = aiOrder;
-    this.user1Submission = user1Submission;
-    this.user2Submission = user2Submission;
-  }
+    @Column(name = "ai_order")
+    private Long aiOrder;
 
-  @PrePersist
-  protected void onCreate() {
-    created_at = LocalDateTime.now();
-  }
+    @Builder
+    public CodeBattleMatch(CodeBattleContest contest, Users user1, Users user2, Users winner, String log,
+                           Long aiOrder, CodeBattleSubmission user1Submission,
+                           CodeBattleSubmission user2Submission, ResultType result) {
+        this.contest = contest;
+        this.user1 = user1;
+        this.user2 = user2;
+        this.winner = winner;
+        this.log = log;
+        this.aiOrder = aiOrder;
+        this.user1Submission = user1Submission;
+        this.user2Submission = user2Submission;
+        this.result = result != null ? result : ResultType.PENDING;
+    }
+
+    @PrePersist
+    protected void onCreate() {
+        created_at = LocalDateTime.now();
+    }
 }

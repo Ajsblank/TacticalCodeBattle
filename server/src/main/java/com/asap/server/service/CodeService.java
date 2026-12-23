@@ -3,6 +3,7 @@ package com.asap.server.service;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.asap.server.global.type.ResultType;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -105,6 +106,7 @@ public class CodeService {
                     .user1Submission(submission)
                     .winner(null)
                     .log(null)
+                    .result(ResultType.PENDING)
                     .aiOrder(ai.getExampleOrder())
                     .build();
             matchRepository.save(aiMatch);
@@ -177,6 +179,7 @@ public class CodeService {
                 .user2(verifyUser)
                 .winner(null)
                 .log(null)
+                .result(ResultType.PENDING)
                 .build();
         matchRepository.save(verifyMatch);
 

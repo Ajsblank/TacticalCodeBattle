@@ -2,13 +2,13 @@ package com.asap.server.global;
 
 import java.util.concurrent.TimeUnit;
 
+import com.asap.server.global.type.ResultType;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
-
 import com.asap.server.domain.CodeBattleMatch;
 import com.asap.server.dto.response.CodeBattleAiMatchResult;
 import com.asap.server.dto.response.CodeBattleMatchResult;
@@ -20,7 +20,6 @@ import com.asap.server.service.SwissLeagueService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-
 import lombok.extern.slf4j.Slf4j;
 
 @Component
@@ -147,12 +146,16 @@ public class RedisResultWorker implements CommandLineRunner, DisposableBean {
         // submission 조회 삭제
         if (aiMatch.getStatus() == MatchStatus.QUEUED) {
             int comp = result.getWinner();
-            if (comp == 1)
+            if (comp == 1) {
                 aiMatch.setWinner(aiMatch.getUser1());
-            else if (comp == 2)
+                aiMatch.setResult(ResultType.WIN1);
+            } else if (comp == 2) {
                 aiMatch.setWinner(aiMatch.getUser2());
-            else
+                aiMatch.setResult(ResultType.WIN2);
+            } else {
                 aiMatch.setWinner(null);
+                aiMatch.setResult(ResultType.DRAW);
+            }
             aiMatch.setStatus(MatchStatus.DONE);
             aiMatch.setLog(result.getLog());
             matchRepository.save(aiMatch);
