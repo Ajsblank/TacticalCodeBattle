@@ -1,6 +1,6 @@
 package com.asap.server.dto.request;
 
-import com.asap.server.global.type.Language;
+import com.asap.server.global.type.CodeLanguage;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
@@ -18,5 +18,5 @@ public class ExampleAiRequest {
   private String description;
 
   @Schema(description = "언어", example = "CPP")
-  private Language language = Language.CPP;
+  private CodeLanguage language = CodeLanguage.CPP;
 }

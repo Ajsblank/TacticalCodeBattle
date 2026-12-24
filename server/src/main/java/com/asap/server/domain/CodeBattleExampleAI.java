@@ -5,7 +5,7 @@ import java.time.LocalDateTime;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-import com.asap.server.global.type.Language;
+import com.asap.server.global.type.CodeLanguage;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -42,7 +42,7 @@ public class CodeBattleExampleAI {
   @Enumerated(EnumType.STRING)
   @JdbcTypeCode(SqlTypes.NAMED_ENUM)
   @Column(columnDefinition = "language", nullable = false)
-  private Language language = Language.CPP;
+  private CodeLanguage language = CodeLanguage.CPP;
 
   @Column(columnDefinition = "TEXT")
   private String description;
@@ -53,7 +53,7 @@ public class CodeBattleExampleAI {
   @Column(nullable = false)
   private LocalDateTime created_at;
 
-  public CodeBattleExampleAI(CodeBattleContest contest, Long exampleOrder, String description, String code, Language language) {
+  public CodeBattleExampleAI(CodeBattleContest contest, Long exampleOrder, String description, String code, CodeLanguage language) {
     this.contest = contest;
     this.exampleOrder = exampleOrder;
     this.description = description;

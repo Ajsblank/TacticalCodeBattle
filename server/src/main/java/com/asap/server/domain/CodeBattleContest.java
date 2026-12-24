@@ -6,9 +6,8 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 import com.asap.server.dto.request.UpdateContestRequest;
-import com.asap.server.dto.response.SampleCodeResponse;
 import com.asap.server.global.type.ContestStatus;
-import com.asap.server.global.type.Language;
+import com.asap.server.global.type.CodeLanguage;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -71,7 +70,7 @@ public class CodeBattleContest {
   @JdbcTypeCode(SqlTypes.NAMED_ENUM)
   @Enumerated(EnumType.STRING)
   @Column(name = "judge_language", columnDefinition = "language", nullable = false)
-  private Language judgeLanguage = Language.CPP;
+  private CodeLanguage judgeLanguage = CodeLanguage.CPP;
 
   @Column(name = "max_participants", nullable = false)
   private int maxParticipants;
@@ -112,7 +111,7 @@ public class CodeBattleContest {
 
   @Builder
   private CodeBattleContest(String title, String description, ContestStatus status, Boolean isCertified,
-      Integer timeLimitSec, Integer memoryLimitMB, String judgeCode, Language judgeLanguage,
+      Integer timeLimitSec, Integer memoryLimitMB, String judgeCode, CodeLanguage judgeLanguage,
       Integer maxParticipants, LocalDateTime startDate, LocalDateTime endDate,
       String visualizationHtml, String soloPlayHtml, Users creator) {
     this.title = title;

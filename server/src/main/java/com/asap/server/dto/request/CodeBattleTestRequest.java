@@ -1,6 +1,6 @@
 package com.asap.server.dto.request;
 
-import com.asap.server.global.type.Language;
+import com.asap.server.global.type.CodeLanguage;
 
 import jakarta.persistence.Column;
 import jakarta.validation.constraints.NotBlank;
@@ -14,11 +14,11 @@ public class CodeBattleTestRequest {
     @NotNull
     private Long contestId;
     @Column(columnDefinition = "language1", nullable = false)
-    private Language language1;
+    private CodeLanguage language1;
     @Column(columnDefinition = "language2", nullable = false)
-    private Language language2;
+    private CodeLanguage language2;
     @Column
-    private Language judgeLanguage = Language.CPP;
+    private CodeLanguage judgeLanguage = CodeLanguage.CPP;
     @NotBlank
     private String sourceCode1;
     @NotBlank

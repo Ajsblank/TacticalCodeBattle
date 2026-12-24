@@ -1,6 +1,6 @@
 package com.asap.server.dto.request;
 
-import com.asap.server.global.type.Language;
+import com.asap.server.global.type.CodeLanguage;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
@@ -17,5 +17,5 @@ public class SampleCodeRequest {
 
   @NotNull(message = "language는 필수입니다.")
   @Schema(description = "언어", example = "CPP")
-  private Language language;
+  private CodeLanguage language;
 }

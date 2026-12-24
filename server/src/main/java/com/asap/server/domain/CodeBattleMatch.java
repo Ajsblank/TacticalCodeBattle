@@ -2,7 +2,7 @@ package com.asap.server.domain;
 
 import java.time.LocalDateTime;
 
-import com.asap.server.global.type.MatchStatus;
+import com.asap.server.global.type.QueueStatus;
 import com.asap.server.global.type.ResultType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -26,7 +26,7 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-public class CodeBattleMatch {
+public class CodeBattleMatch implements MatchResult {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -54,7 +54,7 @@ public class CodeBattleMatch {
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)
-    private MatchStatus status = MatchStatus.PENDING;
+    private QueueStatus status = QueueStatus.PENDING;
 
     @ManyToOne
     @JoinColumn(name = "winner_id", foreignKey = @ForeignKey(name = "fk_match_winner"))

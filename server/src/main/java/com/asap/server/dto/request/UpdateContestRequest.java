@@ -4,7 +4,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import com.asap.server.global.json.FlexibleMinuteLocalDateTimeDeserializer;
-import com.asap.server.global.type.Language;
+import com.asap.server.global.type.CodeLanguage;
 import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
@@ -27,7 +27,7 @@ public class UpdateContestRequest {
     private String soloPlayHtml;
 
     private String judgeCode;
-    private Language judgeLanguage;
+    private CodeLanguage judgeLanguage;
 
     private List<@NotBlank @Email String> reviewerEmails;
     private List<SampleCodeRequest> sampleCodes;

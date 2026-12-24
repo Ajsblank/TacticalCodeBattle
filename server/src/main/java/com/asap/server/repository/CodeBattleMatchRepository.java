@@ -9,22 +9,22 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import com.asap.server.domain.CodeBattleMatch;
-import com.asap.server.global.type.MatchStatus;
+import com.asap.server.global.type.QueueStatus;
 
 @Repository
 public interface CodeBattleMatchRepository extends JpaRepository<CodeBattleMatch, Long> {
 
         @Modifying
         @Query("update CodeBattleMatch m set m.status = :queued where m.id = :matchId and m.status = :pending")
-        int updatePendingStatus(@Param("matchId") Long matchId, @Param("pending") MatchStatus pending,
-                @Param("queued") MatchStatus queued);
+        int updatePendingStatus(@Param("matchId") Long matchId, @Param("pending") QueueStatus pending,
+                @Param("queued") QueueStatus queued);
 
         interface SubmissionMatch {
                 Long getSubmissionId();
                 Long getMatchId();
                 Long getAiId();
                 Long getWinnerId();
-                MatchStatus getMatchStatus();
+                QueueStatus getMatchStatus();
                 String getLog();
         }
 

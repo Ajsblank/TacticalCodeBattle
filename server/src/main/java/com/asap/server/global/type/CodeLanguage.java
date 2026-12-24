@@ -4,11 +4,11 @@ import java.util.Locale;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 
-public enum Language {
+public enum CodeLanguage {
   CPP, JAVA, PYTHON, C;
 
   @JsonCreator
-  public static Language from(String value) {
+  public static CodeLanguage from(String value) {
     if (value == null || value.isBlank()) {
       throw new IllegalArgumentException("language 값이 비어 있습니다. 허용값: CPP, JAVA, PYTHON, C");
     }
@@ -36,7 +36,7 @@ public enum Language {
     }
 
     try {
-      return Language.valueOf(normalized);
+      return CodeLanguage.valueOf(normalized);
     } catch (IllegalArgumentException ex) {
       throw new IllegalArgumentException("지원하지 않는 language 입니다: " + value + " (허용값: CPP, JAVA, PYTHON, C)");
     }

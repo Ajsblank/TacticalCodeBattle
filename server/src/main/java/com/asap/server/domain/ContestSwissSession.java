@@ -1,12 +1,11 @@
 package com.asap.server.domain;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
-
 import com.asap.server.global.type.ContestStatus;
-
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -30,37 +29,41 @@ import lombok.Setter;
 @Setter
 @NoArgsConstructor
 public class ContestSwissSession {
-  @Id
-  @GeneratedValue(strategy = GenerationType.IDENTITY)
-  private Long id;
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
 
-  @ManyToOne(fetch = FetchType.LAZY)
-  @JoinColumn(name = "contest_id")
-  private CodeBattleContest contest;
-  // 새로 생성
-  @Column(name = "scheduled_at", nullable = false)
-  private LocalDateTime scheduledAt;
-  // 새로 생성
-  @JdbcTypeCode(SqlTypes.NAMED_ENUM)
-  @Enumerated(EnumType.STRING)
-  @Column(nullable = false, name = "status", columnDefinition = "status")
-  ContestStatus status = ContestStatus.PLANNED;
-  @Column(name = "session_number")
-  private Integer sessionNumber;
-  @Column(name = "started_at")
-  private LocalDateTime startedAt;
-  @Column(name = "total_rounds")
-  private Integer totalRounds;
-  @Column(name = "current_round")
-  private Integer currentRound;
-  @Column(name = "finished_at")
-  private LocalDateTime finishedAt;
-  // 새로 생성
-  @Column(name = "updated_at", nullable = false, updatable = true)
-  private LocalDateTime updatedAt = LocalDateTime.now();
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "contest_id")
+    private CodeBattleContest contest;
+    // 새로 생성
+    @Column(name = "scheduled_at", nullable = false)
+    private LocalDateTime scheduledAt;
+    // 새로 생성
+    @JdbcTypeCode(SqlTypes.NAMED_ENUM)
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, name = "status", columnDefinition = "status")
+    ContestStatus status = ContestStatus.PLANNED;
+    @Column(name = "session_number")
+    private Integer sessionNumber;
+    @Column(name = "started_at")
+    private LocalDateTime startedAt;
+    @Column(name = "total_rounds")
+    private Integer totalRounds;
+    @Column(name = "current_round")
+    private Integer currentRound;
+    @Column(name = "finished_at")
+    private LocalDateTime finishedAt;
+    // 새로 생성
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "swiss_participants_snapshot", columnDefinition = "json")
+    private List<SwissParticipantsSnapshot> participantsSnapshot;
 
-  @PreUpdate
-  protected void onUpdate() {
-    updatedAt = LocalDateTime.now();
-  }
+    @Column(name = "updated_at", nullable = false, updatable = true)
+    private LocalDateTime updatedAt = LocalDateTime.now();
+
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = LocalDateTime.now();
+    }
 }

@@ -1,6 +1,6 @@
 package com.asap.server.dto.response;
 
-import com.asap.server.global.type.Language;
+import com.asap.server.global.type.CodeLanguage;
 
 import lombok.Builder;
 import lombok.Getter;
@@ -10,5 +10,5 @@ import lombok.Getter;
 public class ExampleAiResponse {
   private String code;
   private String description;
-  private Language language;
+  private CodeLanguage language;
 }

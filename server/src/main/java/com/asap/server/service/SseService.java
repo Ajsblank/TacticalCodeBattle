@@ -9,6 +9,9 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.CopyOnWriteArrayList;
+
+import com.asap.server.domain.*;
+import com.asap.server.global.type.ResultType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import java.util.concurrent.Executors;
@@ -21,9 +24,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
-
-import com.asap.server.domain.CodeBattleParticipant;
-import com.asap.server.domain.ContestSwissSession;
 import com.asap.server.repository.CodeBattleParticipantRepository;
 import com.asap.server.repository.ContestSwissSessionRepository;
 import com.asap.server.repository.ProfileRepository;
@@ -191,10 +191,18 @@ public class SseService {
      * 상태를 캐싱하고 구독자 전체에게 update 이벤트 전송
      * data는 DTO 그대로 넘기면 됨
      */
-    public void updateSessionState(Long contestId, Long sessionId, Object state) {
+    public void updateSessionState(Long contestId, Long sessionId, ContestSwissSession session) {
+        // sse 초기 상태 구성 및 전송
+        Map<String, Object> sessionState = new LinkedHashMap<>();
+        sessionState.put("session_number", session.getSessionNumber());
+        sessionState.put("status", session.getStatus().name());
+        sessionState.put("total_rounds", session.getTotalRounds());
+        sessionState.put("participants", commonService.getNicknameTagMap(session.getParticipantsSnapshot().stream().map(SwissParticipantsSnapshot::userId).toList()));
+        sessionState.put("rounds", new ArrayList<>());
+
         String key = buildKey(contestId, sessionId);
-        sessionStates.put(key, state);
-        broadcast(key, state, "update");
+        sessionStates.put(key, sessionState);
+        broadcast(key, sessionState, "update");
         log.info("[SSE 상태 업데이트] key={}", key);
     }
 
@@ -248,7 +256,12 @@ public class SseService {
     }
 
     // 라운드 추가
-    public void addRound(Long contestId, Long sessionId, Map<String, Object> roundState) {
+    public void addRound(Long contestId, Long sessionId, ContestSwissRound round) {
+        // 라운드 상태 초기화 및 rounds 리스트에 추가 후 전송
+        Map<String, Object> roundState = new LinkedHashMap<>();
+        roundState.put("round_number", round.getRoundNumber());
+        roundState.put("status", round.getStatus().name());
+        roundState.put("matches", new ArrayList<>());
         Map<String, Object> state = getSessionStateAsMap(contestId, sessionId);
         if (state == null)
             return;
@@ -276,7 +289,14 @@ public class SseService {
     }
 
     // 매치 추가
-    public void addMatch(Long contestId, Long sessionId, int roundNumber, Map<String, Object> matchInfo) {
+    public void addMatch(Long contestId, Long sessionId, int roundNumber, ContestSwissMatch match) {
+        Map<String, Object> MatchInfo = new LinkedHashMap<>();
+        MatchInfo.put("match_id", match.getId());
+        MatchInfo.put("user1_id", match.getUser1().getId());
+        MatchInfo.put("user2_id", match.getUser2().getId());
+        MatchInfo.put("winner", match.getUser1().getId());
+        MatchInfo.put("result", match.getResult().name());
+
         Map<String, Object> state = getSessionStateAsMap(contestId, sessionId);
         if (state == null)
             return;
@@ -291,7 +311,7 @@ public class SseService {
                     @SuppressWarnings("unchecked")
                     List<Map<String, Object>> matches = (List<Map<String, Object>>) r.get("matches");
                     if (matches != null)
-                        matches.add(matchInfo);
+                        matches.add(MatchInfo);
                 });
         updateSessionState(contestId, sessionId, state);
     }

@@ -1,6 +1,6 @@
 package com.asap.server.dto.request;
 
-import com.asap.server.global.type.Language;
+import com.asap.server.global.type.CodeLanguage;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -10,6 +10,6 @@ import lombok.Setter;
 public class TestSubmitRequest {
   int from;
   int to;
-  Language language;
+  CodeLanguage language;
   String sourceCode;
 }

@@ -1,6 +1,6 @@
 package com.asap.server.dto.response;
 
-import com.asap.server.global.type.Language;
+import com.asap.server.global.type.CodeLanguage;
 
 import lombok.Builder;
 import lombok.Getter;
@@ -9,5 +9,5 @@ import lombok.Getter;
 @Builder
 public class SampleCodeResponse {
   private String code;
-  private Language language;
+  private CodeLanguage language;
 }

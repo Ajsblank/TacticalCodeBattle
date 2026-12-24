@@ -6,7 +6,7 @@ import java.util.Objects;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
-import com.asap.server.global.type.Language;
+import com.asap.server.global.type.CodeLanguage;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -44,7 +44,7 @@ public class CodeBattleSubmission {
   @Enumerated(EnumType.STRING)
   @JdbcTypeCode(SqlTypes.NAMED_ENUM)
   @Column(columnDefinition = "language", nullable = false)
-  private Language language;
+  private CodeLanguage language;
 
   @Column(nullable = false, name = "code", columnDefinition = "TEXT")
   private String code;
@@ -55,8 +55,8 @@ public class CodeBattleSubmission {
   @Column(name = "created_at")
   private LocalDateTime createdAt;
 
-  public CodeBattleSubmission(Users user, CodeBattleContest contest, Language language, String sourceCode,
-      String result) {
+  public CodeBattleSubmission(Users user, CodeBattleContest contest, CodeLanguage language, String sourceCode,
+                              String result) {
     this.user = user;
     this.contest = contest;
     this.language = Objects.requireNonNull(language, "language는 null일 수 없습니다.");

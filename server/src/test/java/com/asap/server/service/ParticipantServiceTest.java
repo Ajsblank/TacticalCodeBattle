@@ -31,7 +31,7 @@ import com.asap.server.dto.request.CodeSubmitRequest;
 import com.asap.server.dto.request.TestSubmitRequest;
 import com.asap.server.dto.response.ContestParticipantResponse;
 import com.asap.server.global.type.ContestStatus;
-import com.asap.server.global.type.Language;
+import com.asap.server.global.type.CodeLanguage;
 import com.asap.server.repository.CodeBattleContestRepository;
 import com.asap.server.repository.CodeBattleParticipantRepository;
 import com.asap.server.repository.usersRepository;
@@ -245,7 +245,7 @@ class ParticipantServiceTest {
         ArgumentCaptor<CodeSubmitRequest> captor = ArgumentCaptor.forClass(CodeSubmitRequest.class);
         verify(codeService).submitCode(eq(2L), captor.capture());
         assertThat(captor.getValue().getContestId()).isEqualTo(1L);
-        assertThat(captor.getValue().getLanguage()).isEqualTo(Language.CPP);
+        assertThat(captor.getValue().getLanguage()).isEqualTo(CodeLanguage.CPP);
         assertThat(captor.getValue().getSourceCode()).isEqualTo("int main(){}");
     }
 
@@ -275,7 +275,7 @@ class ParticipantServiceTest {
     private CodeBattleContest createContest(ContestStatus status) {
         return CodeBattleContest.builder().title("Test Contest").description("Description")
                 .status(status).isCertified(false).timeLimitSec(3).memoryLimitMB(256)
-                .judgeCode("judge code").judgeLanguage(Language.CPP).maxParticipants(10)
+                .judgeCode("judge code").judgeLanguage(CodeLanguage.CPP).maxParticipants(10)
                 .creator(testUser).build();
     }
 
@@ -283,7 +283,7 @@ class ParticipantServiceTest {
         TestSubmitRequest request = new TestSubmitRequest();
         request.setFrom(from);
         request.setTo(to);
-        request.setLanguage(Language.CPP);
+        request.setLanguage(CodeLanguage.CPP);
         request.setSourceCode("int main(){}");
         return request;
     }

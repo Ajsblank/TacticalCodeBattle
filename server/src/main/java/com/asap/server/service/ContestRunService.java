@@ -192,7 +192,7 @@ public class ContestRunService {
         redisTemplate.delete("swiss:round:" + round.getId() + ":done");
         redisTemplate.delete("swiss:round:" + round.getId() + ":matchIds");
       }
-      swissLeagueService.generateSwissSession(contestId, sessionId);
+      swissLeagueService.proceedSwissSession(contestId, sessionId);
       log.info("[Scheduler] 시작 안된 스위스 세션 즉시 다시 실행.(임시 방편) contestId={} sessionId={}", contestId, session.getId());
       return;
     } else if (session.getStatus() != ContestStatus.PLANNED) {
@@ -201,12 +201,12 @@ public class ContestRunService {
     }
     if (scheduledAt.isBefore(now)) {
       // 시작처리 안된 세션 실행 (현재 세션 중복 검사 없음)
-      swissLeagueService.generateSwissSession(contestId, session.getId());
+      swissLeagueService.proceedSwissSession(contestId, session.getId());
       log.info("[Scheduler] 시작 안된 스위스 세션 즉시 실행. contestId={} sessionId={}", contestId, session.getId());
       return;
     }
 
-    Runnable sessionTask = () -> swissLeagueService.generateSwissSession(contestId, session.getId());
+    Runnable sessionTask = () -> swissLeagueService.proceedSwissSession(contestId, session.getId());
     Instant sessionInstant = scheduledAt
         .atZone(ZoneId.of("Asia/Seoul")).toInstant();
 

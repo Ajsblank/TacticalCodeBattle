@@ -39,7 +39,7 @@ import com.asap.server.domain.Users;
 import com.asap.server.dto.request.CodeSubmitRequest;
 import com.asap.server.dto.response.CodeSubmitResponse;
 import com.asap.server.global.type.ContestStatus;
-import com.asap.server.global.type.Language;
+import com.asap.server.global.type.CodeLanguage;
 import com.asap.server.repository.CodeBattleContestRepository;
 import com.asap.server.repository.CodeBattleExampleAIRepository;
 import com.asap.server.repository.CodeBattleMatchRepository;
@@ -90,7 +90,7 @@ class CodeControllerTest {
 
         testContest = CodeBattleContest.builder().title("Test Contest").description("Description")
                 .status(ContestStatus.TEST).isCertified(false).timeLimitSec(3).memoryLimitMB(256)
-                .judgeCode("int main(){return 0;}").judgeLanguage(Language.CPP).maxParticipants(10)
+                .judgeCode("int main(){return 0;}").judgeLanguage(CodeLanguage.CPP).maxParticipants(10)
                 .creator(testUser).build();
     }
 
@@ -101,7 +101,7 @@ class CodeControllerTest {
     @Test
     @DisplayName("코드 제출 성공 - 생성된 AI 매치를 제출에 연결")
     void submitBattle_success() {
-        CodeBattleExampleAI ai = new CodeBattleExampleAI(testContest, 1L, "AI description", "int main(){return 1;}",Language.CPP);
+        CodeBattleExampleAI ai = new CodeBattleExampleAI(testContest, 1L, "AI description", "int main(){return 1;}", CodeLanguage.CPP);
         Users aiUser = Users.builder().id(1L).email("ai@system.com").password("").build();
 
         when(contestRepository.findById(1L)).thenReturn(Optional.of(testContest));
@@ -123,7 +123,7 @@ class CodeControllerTest {
             return savedMatch[0];
         });
 
-        CodeSubmitRequest request = buildSubmitRequest(1L, Language.CPP, "int main(){return 0;}");
+        CodeSubmitRequest request = buildSubmitRequest(1L, CodeLanguage.CPP, "int main(){return 0;}");
 
         TransactionSynchronizationManager.initSynchronization();
         CodeSubmitResponse response;
@@ -149,8 +149,8 @@ class CodeControllerTest {
 
     @Test
     void submitBattle_skipsRedisForMatchWhoseStatusUpdateFails() {
-        CodeBattleExampleAI ai1 = new CodeBattleExampleAI(testContest, 1L, "AI 1", "code", Language.CPP);
-        CodeBattleExampleAI ai2 = new CodeBattleExampleAI(testContest, 2L, "AI 2", "code", Language.CPP);
+        CodeBattleExampleAI ai1 = new CodeBattleExampleAI(testContest, 1L, "AI 1", "code", CodeLanguage.CPP);
+        CodeBattleExampleAI ai2 = new CodeBattleExampleAI(testContest, 2L, "AI 2", "code", CodeLanguage.CPP);
         Users aiUser = Users.builder().id(1L).email("ai@system.com").password("").build();
         when(contestRepository.findById(1L)).thenReturn(Optional.of(testContest));
         when(userRepository.findById(2L)).thenReturn(Optional.of(testUser));
@@ -168,7 +168,7 @@ class CodeControllerTest {
 
         TransactionSynchronizationManager.initSynchronization();
         try {
-            codeService.submitCode(2L, buildSubmitRequest(1L, Language.CPP, "code"));
+            codeService.submitCode(2L, buildSubmitRequest(1L, CodeLanguage.CPP, "code"));
             TransactionSynchronizationManager.getSynchronizations().forEach(sync -> sync.afterCommit());
         } finally {
             TransactionSynchronizationManager.clearSynchronization();
@@ -186,7 +186,7 @@ class CodeControllerTest {
     void submitBattle_contestNotFound() {
         when(contestRepository.findById(999L)).thenReturn(Optional.empty());
 
-        CodeSubmitRequest request = buildSubmitRequest(999L, Language.CPP, "int main(){return 0;}");
+        CodeSubmitRequest request = buildSubmitRequest(999L, CodeLanguage.CPP, "int main(){return 0;}");
 
         assertThatThrownBy(() -> codeService.submitCode(2L, request))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -199,7 +199,7 @@ class CodeControllerTest {
         when(contestRepository.findById(1L)).thenReturn(Optional.of(testContest));
         when(userRepository.findById(999L)).thenReturn(Optional.empty());
 
-        CodeSubmitRequest request = buildSubmitRequest(1L, Language.CPP, "int main(){return 0;}");
+        CodeSubmitRequest request = buildSubmitRequest(1L, CodeLanguage.CPP, "int main(){return 0;}");
 
         assertThatThrownBy(() -> codeService.submitCode(999L, request))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -214,7 +214,7 @@ class CodeControllerTest {
         when(participantRepository.findByUserIdAndContestId(2L, 1L))
                 .thenReturn(Optional.empty());
 
-        CodeSubmitRequest request = buildSubmitRequest(1L, Language.CPP, "int main(){return 0;}");
+        CodeSubmitRequest request = buildSubmitRequest(1L, CodeLanguage.CPP, "int main(){return 0;}");
 
         assertThatThrownBy(() -> codeService.submitCode(2L, request))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -231,7 +231,7 @@ class CodeControllerTest {
                         new CodeBattleParticipant(testUser, testContest, 0, null)));
         when(exampleAIRepository.findByContestIdOrderByExampleOrderAsc(any())).thenReturn(List.of());
 
-        CodeSubmitRequest request = buildSubmitRequest(1L, Language.CPP, "int main(){return 0;}");
+        CodeSubmitRequest request = buildSubmitRequest(1L, CodeLanguage.CPP, "int main(){return 0;}");
 
         assertThatThrownBy(() -> codeService.submitCode(2L, request))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -243,7 +243,7 @@ class CodeControllerTest {
     // ─────────────────────────────────────────────────────────────
 
     private CodeSubmitRequest buildSubmitRequest(
-            Long contestId, Language language, String sourceCode) {
+            Long contestId, CodeLanguage language, String sourceCode) {
         CodeSubmitRequest req = new CodeSubmitRequest();
         req.setContestId(contestId);
         req.setLanguage(language);

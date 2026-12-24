@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 import com.asap.server.domain.CodeBattleMatch;
 import com.asap.server.dto.response.CodeBattleAiMatchResult;
 import com.asap.server.dto.response.CodeBattleMatchResult;
-import com.asap.server.global.type.MatchStatus;
+import com.asap.server.global.type.QueueStatus;
 import com.asap.server.repository.CodeBattleMatchRepository;
 import com.asap.server.service.FullLeagueService;
 import com.asap.server.service.SseService;
@@ -144,7 +144,7 @@ public class RedisResultWorker implements CommandLineRunner, DisposableBean {
         CodeBattleMatch aiMatch = matchRepository.findById(matchId)
                 .orElseThrow(() -> new RuntimeException("매치를 찾을 수 없습니다.: " + matchId));
         // submission 조회 삭제
-        if (aiMatch.getStatus() == MatchStatus.QUEUED) {
+        if (aiMatch.getStatus() == QueueStatus.QUEUED) {
             int comp = result.getWinner();
             if (comp == 1) {
                 aiMatch.setWinner(aiMatch.getUser1());
@@ -156,7 +156,7 @@ public class RedisResultWorker implements CommandLineRunner, DisposableBean {
                 aiMatch.setWinner(null);
                 aiMatch.setResult(ResultType.DRAW);
             }
-            aiMatch.setStatus(MatchStatus.DONE);
+            aiMatch.setStatus(QueueStatus.DONE);
             aiMatch.setLog(result.getLog());
             matchRepository.save(aiMatch);
 

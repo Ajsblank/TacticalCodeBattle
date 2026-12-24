@@ -2,7 +2,7 @@ package com.asap.server.dto.response;
 
 import java.util.List;
 
-import com.asap.server.global.type.MatchStatus;
+import com.asap.server.global.type.QueueStatus;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 
@@ -36,7 +36,7 @@ public class SwissResultResponse {
     @JsonProperty("round_number")
     private int roundNumber;
 
-    private MatchStatus status;
+    private QueueStatus status;
 
     private List<MatchDto> matches;
   }

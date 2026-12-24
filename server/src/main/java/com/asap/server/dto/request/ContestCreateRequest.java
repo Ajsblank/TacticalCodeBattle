@@ -4,7 +4,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import com.asap.server.global.type.ContestStatus;
-import com.asap.server.global.type.Language;
+import com.asap.server.global.type.CodeLanguage;
 
 public interface ContestCreateRequest {
     String getTitle();
@@ -16,7 +16,7 @@ public interface ContestCreateRequest {
     LocalDateTime getEndDate();
     Integer getMaxParticipants();
     String getJudgeCode();
-    Language getJudgeLanguage();
+    CodeLanguage getJudgeLanguage();
     String getVisualizationHtml();
     String getSoloPlayHtml();
     List<SampleCodeRequest> getSampleCodes();

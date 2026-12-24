@@ -7,13 +7,13 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import com.asap.server.domain.ContestSwissMatch;
-import com.asap.server.global.type.MatchStatus;
+import com.asap.server.global.type.QueueStatus;
 
 public interface ContestSwissMatchRepository extends JpaRepository<ContestSwissMatch, Long> {
   List<ContestSwissMatch> findByRoundId(Long roundId);
 
   List<ContestSwissMatch> findByRound_Session_IdAndRound_Status(
-      Long sessionId, MatchStatus status);
+      Long sessionId, QueueStatus status);
 
   @Query("SELECT m FROM ContestSwissMatch m " +
       "LEFT JOIN FETCH m.user1 " +

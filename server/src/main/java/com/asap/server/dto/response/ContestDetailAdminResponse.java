@@ -5,7 +5,7 @@ import java.util.List;
 
 import com.asap.server.domain.CodeBattleContest;
 import com.asap.server.global.type.ContestStatus;
-import com.asap.server.global.type.Language;
+import com.asap.server.global.type.CodeLanguage;
 import com.fasterxml.jackson.annotation.JsonFormat;
 
 import lombok.Builder;
@@ -22,7 +22,7 @@ public class ContestDetailAdminResponse {
   private Integer timeLimitSec;
   private Integer memoryLimitMb;
   private String judgeCode;
-  private Language judgeLanguage;
+  private CodeLanguage judgeLanguage;
   private List<SampleCodeResponse> sampleCodes;
   private List<ExampleAiResponse> exampleAiCodes;
   private ContestStatus status;

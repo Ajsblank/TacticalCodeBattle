@@ -32,8 +32,8 @@ import com.asap.server.dto.response.ContestListResponse;
 import com.asap.server.dto.response.ExampleAiResponse;
 import com.asap.server.dto.response.SampleCodeResponse;
 import com.asap.server.global.type.ContestStatus;
-import com.asap.server.global.type.Language;
-import com.asap.server.global.type.MatchStatus;
+import com.asap.server.global.type.CodeLanguage;
+import com.asap.server.global.type.QueueStatus;
 import com.asap.server.repository.CodeBattleContestRepository;
 import com.asap.server.repository.CodeBattleExampleAIRepository;
 import com.asap.server.repository.CodeBattleMatchRepository;
@@ -68,23 +68,23 @@ public class ContestService {
     private static final String CODE_BATTLE_TEST_QUEUE_KEY = "code_battle_test_queue";
 
     // 의도적으로 오류를 발생시키는 probe 코드 — judge가 각 에러 상황을 올바르게 처리하는지 검증
-    private static final Map<Language, String> RUNTIME_ERROR_PROBE = Map.of(
-            Language.CPP, "int main(){int*p=nullptr;*p=1;return 0;}",
-            Language.JAVA, "public class Main{public static void main(String[]a){throw new RuntimeException();}}",
-            Language.PYTHON, "raise RuntimeError()",
-            Language.C, "int main(){int*p=0;*p=1;return 0;}");
+    private static final Map<CodeLanguage, String> RUNTIME_ERROR_PROBE = Map.of(
+            CodeLanguage.CPP, "int main(){int*p=nullptr;*p=1;return 0;}",
+            CodeLanguage.JAVA, "public class Main{public static void main(String[]a){throw new RuntimeException();}}",
+            CodeLanguage.PYTHON, "raise RuntimeError()",
+            CodeLanguage.C, "int main(){int*p=0;*p=1;return 0;}");
 
-    private static final Map<Language, String> COMPILE_ERROR_PROBE = Map.of(
-            Language.CPP, "int main(){thisisnotvalidcpp",
-            Language.JAVA, "public class Main{public static void",
-            Language.PYTHON, "def f(:",
-            Language.C, "int main(){thisisnotvalidc");
+    private static final Map<CodeLanguage, String> COMPILE_ERROR_PROBE = Map.of(
+            CodeLanguage.CPP, "int main(){thisisnotvalidcpp",
+            CodeLanguage.JAVA, "public class Main{public static void",
+            CodeLanguage.PYTHON, "def f(:",
+            CodeLanguage.C, "int main(){thisisnotvalidc");
 
     // TLE probe: READY/INIT/OPP는 정상 처리하고 TIME 명령을 받으면 무한루프 → judge가 TIME_LIMIT 판정해야
     // 함
     // (단순 while(true)는 READY에 OK도 안 보내 RUNTIME_ERROR로 오판됨)
-    private static final Map<Language, String> TLE_PROBE = Map.of(
-            Language.CPP,
+    private static final Map<CodeLanguage, String> TLE_PROBE = Map.of(
+            CodeLanguage.CPP,
             "#include<iostream>\n#include<string>\nusing namespace std;\n"
                     + "int main(){\n"
                     + "  string line;\n"
@@ -93,7 +93,7 @@ public class ContestService {
                     + "    else if(line.find(\"TIME\")==0){while(true){}}\n"
                     + "  }\n"
                     + "}",
-            Language.JAVA,
+            CodeLanguage.JAVA,
             "import java.util.Scanner;\n"
                     + "public class Main{\n"
                     + "  public static void main(String[]a)throws Exception{\n"
@@ -105,7 +105,7 @@ public class ContestService {
                     + "    }\n"
                     + "  }\n"
                     + "}",
-            Language.PYTHON,
+            CodeLanguage.PYTHON,
             "import sys\n"
                     + "for line in sys.stdin:\n"
                     + "    line=line.strip()\n"
@@ -113,7 +113,7 @@ public class ContestService {
                     + "        print('OK',flush=True)\n"
                     + "    elif line.startswith('TIME'):\n"
                     + "        while True:pass\n",
-            Language.C,
+            CodeLanguage.C,
             "#include<stdio.h>\n#include<string.h>\n"
                     + "int main(){\n"
                     + "  char buf[256];\n"
@@ -317,7 +317,7 @@ public class ContestService {
             throw new IllegalStateException("이미 진행 중인 검증 요청이 있습니다. 완료 후 다시 시도해주세요.");
 
         SampleCodeRequest skeleton = req.getSampleCodes().get(0);
-        Language sampleLang = skeleton.getLanguage();
+        CodeLanguage sampleLang = skeleton.getLanguage();
         String skeletonLang = sampleLang.name().toLowerCase();
         List<ExampleAiRequest> aiCodes = req.getExampleAiCodes();
 
@@ -443,10 +443,10 @@ public class ContestService {
                 .stream().collect(Collectors.groupingBy(match -> match.getSubmissionId(),
                         Collectors.mapping(match -> {
                             String status;
-                            if (match.getMatchStatus() == MatchStatus.FAILED
-                                    || match.getMatchStatus() == MatchStatus.CANCELED) {
+                            if (match.getMatchStatus() == QueueStatus.FAILED
+                                    || match.getMatchStatus() == QueueStatus.CANCELED) {
                                 status = "FAILED";
-                            } else if (match.getMatchStatus() != MatchStatus.DONE) {
+                            } else if (match.getMatchStatus() != QueueStatus.DONE) {
                                 status = "PENDING";
                             } else if (match.getWinnerId() == null) {
                                 status = "DRAW";

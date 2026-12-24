@@ -1,6 +1,6 @@
 package com.asap.server.dto.request;
 
-import com.asap.server.global.type.Language;
+import com.asap.server.global.type.CodeLanguage;
 
 import jakarta.validation.constraints.NotNull;
 import lombok.Getter;
@@ -17,5 +17,5 @@ public class CodeBattleSubmitRequest {
   private Long contestId;
 
   @NotNull
-  private Language language;
+  private CodeLanguage language;
 }

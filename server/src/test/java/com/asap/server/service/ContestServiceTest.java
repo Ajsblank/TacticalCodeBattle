@@ -41,8 +41,8 @@ import com.asap.server.dto.response.ContestDetailAdminResponse;
 import com.asap.server.dto.response.ContestCreateResponse;
 import com.asap.server.dto.response.CodeBattleMySubmissionResponse;
 import com.asap.server.global.type.ContestStatus;
-import com.asap.server.global.type.Language;
-import com.asap.server.global.type.MatchStatus;
+import com.asap.server.global.type.CodeLanguage;
+import com.asap.server.global.type.QueueStatus;
 import com.asap.server.repository.CodeBattleContestRepository;
 import com.asap.server.repository.CodeBattleExampleAIRepository;
 import com.asap.server.repository.CodeBattleMatchRepository;
@@ -90,7 +90,7 @@ class ContestServiceTest {
 
                 testContest = CodeBattleContest.builder().title("Test Contest").description("Description")
                                 .status(ContestStatus.TEST).isCertified(false).timeLimitSec(3).memoryLimitMB(256)
-                                .judgeCode("judge code").judgeLanguage(Language.CPP).maxParticipants(10)
+                                .judgeCode("judge code").judgeLanguage(CodeLanguage.CPP).maxParticipants(10)
                                 .creator(testUser).build();
                 ReflectionTestUtils.setField(testContest, "id", 1L);
                 TransactionSynchronizationManager.initSynchronization();
@@ -108,19 +108,19 @@ class ContestServiceTest {
                 var completed = mock(CodeBattleMatchRepository.SubmissionMatch.class);
                 var pending = mock(CodeBattleMatchRepository.SubmissionMatch.class);
                 when(first.getSubmissionId()).thenReturn(10L);
-                when(first.getLanguage()).thenReturn(Language.CPP);
+                when(first.getLanguage()).thenReturn(CodeLanguage.CPP);
                 when(second.getSubmissionId()).thenReturn(11L);
-                when(second.getLanguage()).thenReturn(Language.JAVA);
+                when(second.getLanguage()).thenReturn(CodeLanguage.JAVA);
                 when(completed.getSubmissionId()).thenReturn(10L);
                 when(completed.getMatchId()).thenReturn(20L);
                 when(completed.getAiId()).thenReturn(1L);
-                when(completed.getMatchStatus()).thenReturn(MatchStatus.DONE);
+                when(completed.getMatchStatus()).thenReturn(QueueStatus.DONE);
                 when(completed.getWinnerId()).thenReturn(2L);
                 when(completed.getLog()).thenReturn("WIN LOSE");
                 when(pending.getSubmissionId()).thenReturn(10L);
                 when(pending.getMatchId()).thenReturn(21L);
                 when(pending.getAiId()).thenReturn(2L);
-                when(pending.getMatchStatus()).thenReturn(MatchStatus.QUEUED);
+                when(pending.getMatchStatus()).thenReturn(QueueStatus.QUEUED);
                 when(submissionRepository.findSummaries(5L, 2L)).thenReturn(List.of(first, second));
                 when(matchRepository.findAiMatchesForSubmissions(List.of(10L, 11L), 5L, 2L, 1L))
                                 .thenReturn(List.of(completed, pending));
@@ -420,7 +420,7 @@ class ContestServiceTest {
 
                 SampleCodeRequest sample = new SampleCodeRequest();
                 sample.setCode("int main() { return 0; }");
-                sample.setLanguage(Language.CPP);
+                sample.setLanguage(CodeLanguage.CPP);
 
                 CreateUncertifiedContestRequest req = new CreateUncertifiedContestRequest();
                 req.setTitle("Test Contest");
@@ -446,7 +446,7 @@ class ContestServiceTest {
 
                 SampleCodeRequest sample = new SampleCodeRequest();
                 sample.setCode("int main() { return 0; }");
-                sample.setLanguage(Language.CPP);
+                sample.setLanguage(CodeLanguage.CPP);
 
                 CreateCertifiedContestRequest req = new CreateCertifiedContestRequest();
                 req.setTitle("Certified Contest");

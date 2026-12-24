@@ -3,6 +3,7 @@ package com.asap.server.service;
 import java.util.List;
 import java.util.stream.Collectors;
 
+import com.asap.server.dto.record.EnqueueMatchRequest;
 import com.asap.server.global.type.ResultType;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpStatus;
@@ -70,8 +71,20 @@ public class FullLeagueService {
                 redisTemplate.opsForList().leftPush("contest:matchIds:" + contestId,
                         String.valueOf(match.getId()));
                 // 큐에 적재
-                leagueService.enqueueMatchToGradingQueue(match.getId(), contest, s1, s2, s1.getCode(),
-                        s2.getCode(), 0, "풀리그", CODE_BATTLE_FULL_LEAGUE_QUEUE_KEY);
+                EnqueueMatchRequest request = EnqueueMatchRequest.builder()
+                        .matchId(match.getId())
+                        .timeLimitSec(contest.getTimeLimitSec())
+                        .memoryLimitMB(contest.getMemoryLimitMB())
+                        .judgeCode(contest.getJudgeCode())
+                        .judgeLanguage(contest.getJudgeLanguage())
+                        .user1Language(s1.getLanguage())
+                        .user2Language(s2.getLanguage())
+                        .user1Code(s1.getCode())
+                        .user2Code(s2.getCode())
+                        .competitionType("풀리그")
+                        .queueKey(CODE_BATTLE_FULL_LEAGUE_QUEUE_KEY)
+                        .build();
+                leagueService.enqueueMatchToGradingQueue(request);
                 enqueued++;
 
             } catch (Exception e) {
@@ -80,10 +93,6 @@ public class FullLeagueService {
                 // Redis 카운터 정리
                 contest.setStatus(ContestStatus.CANCELED);
                 contestRepository.save(contest);
-                redisTemplate.delete("contest:total:" + contestId);
-                redisTemplate.delete("contest:done:" + contestId);
-                redisTemplate.delete("contest:matchIds:" + contestId);
-
                 throw new RuntimeException("풀리그 큐 적재 실패로 전체 중단", e);
             }
         }
