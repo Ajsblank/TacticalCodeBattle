@@ -2,18 +2,21 @@ package com.asap.server.global;
 
 import java.util.concurrent.TimeUnit;
 
+import com.asap.server.dto.record.SwissProcessResult;
 import com.asap.server.global.type.ResultType;
+import com.asap.server.repository.FullLeagueMatchRepository;
+import com.asap.server.repository.SwissMatchRepository;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.core.task.TaskExecutor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
-import com.asap.server.domain.CodeBattleMatch;
+import com.asap.server.domain.CodeMatch;
 import com.asap.server.dto.response.CodeBattleAiMatchResult;
 import com.asap.server.dto.response.CodeBattleMatchResult;
 import com.asap.server.global.type.QueueStatus;
-import com.asap.server.repository.CodeBattleMatchRepository;
+import com.asap.server.repository.ContestMatchRepository;
 import com.asap.server.service.FullLeagueService;
 import com.asap.server.service.SseService;
 import com.asap.server.service.SwissLeagueService;
@@ -21,6 +24,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
+
+import java.util.List;
 
 @Component
 @Slf4j
@@ -30,10 +35,11 @@ public class RedisResultWorker implements CommandLineRunner, DisposableBean {
     private final ObjectMapper objectMapper;
     private final SseService sseService;
     private final FullLeagueService fullLeagueService;
-
-    private final CodeBattleMatchRepository matchRepository;
+    private final FullLeagueMatchRepository fullLeagueMatchRepository;
+    private final ContestMatchRepository matchRepository;
     private final SwissLeagueService swissService;
     private final TaskExecutor taskExecutor;
+    private final SwissMatchRepository swissMatchRepository;
     private static final String CODE_BATTLE_SWISS_LEAGUE_QUEUE_RESULT_KEY = "code_battle_swiss_league_result_queue";
     private static final String CODE_BATTLE_FULL_LEAGUE_QUEUE__RESULT_KEY = "code_battle_full_league_result_queue";
 
@@ -41,15 +47,18 @@ public class RedisResultWorker implements CommandLineRunner, DisposableBean {
             StringRedisTemplate redisTemplate,
             ObjectMapper objectMapper,
             SseService sseService,
-            FullLeagueService fullLeagueService,
-            CodeBattleMatchRepository matchRepository,
+            FullLeagueService fullLeagueService, FullLeagueMatchRepository fullLeagueMatchRepository,
+            ContestMatchRepository matchRepository,
+            SwissMatchRepository swissMatchRepository,
             SwissLeagueService swissService,
             @Qualifier("workerTaskExecutor") TaskExecutor taskExecutor) {
         this.redisTemplate = redisTemplate;
         this.objectMapper = objectMapper;
         this.sseService = sseService;
         this.fullLeagueService = fullLeagueService;
+        this.fullLeagueMatchRepository = fullLeagueMatchRepository;
         this.matchRepository = matchRepository;
+        this.swissMatchRepository = swissMatchRepository;
         this.swissService = swissService;
         this.taskExecutor = taskExecutor;
     }
@@ -67,7 +76,7 @@ public class RedisResultWorker implements CommandLineRunner, DisposableBean {
         taskExecutor.execute(this::pollFullQueue);
         taskExecutor.execute(this::pollAiQueue);
         taskExecutor.execute(this::pollTestQueue);
-        taskExecutor.execute(this::pollSwissResult);
+        taskExecutor.execute(this::pollSwissQueue);
     }
 
     private void pollFullQueue() {
@@ -81,7 +90,12 @@ public class RedisResultWorker implements CommandLineRunner, DisposableBean {
                     continue;
 
                 log.info("🤖 [대회용] Redis 결과 처리...");
-                fullLeagueService.processNormalFullResult(rawData);
+                Long contestId = fullLeagueService.processNormalFullResult(rawData);
+                boolean isRemaining = fullLeagueMatchRepository.existsByContestIdAndStatusIn(contestId, List.of(QueueStatus.PENDING, QueueStatus.QUEUED));
+                if (!isRemaining) {
+                    log.info("[풀리그] contestId={} 모든 매치 결과 처리 완료 집계 시작", contestId);
+                    fullLeagueService.aggregateAndSave(contestId);
+                }
             } catch (Exception e) {
                 if (!running || Thread.currentThread().isInterrupted())
                     break;
@@ -94,7 +108,7 @@ public class RedisResultWorker implements CommandLineRunner, DisposableBean {
     }
 
     // 스위서 결과 집계
-    private void pollSwissResult() {
+    private void pollSwissQueue() {
         log.info("🚀 [스위스 대회용] Redis 결과 워커 가동...");
         while (running && !Thread.currentThread().isInterrupted()) {
             String rawData = null;
@@ -104,7 +118,12 @@ public class RedisResultWorker implements CommandLineRunner, DisposableBean {
                 if (rawData == null)
                     continue;
                 log.info("[스위스리그] Redis 결과 처리...");
-                swissService.processSwissResult(rawData);
+                SwissProcessResult result = swissService.processSwissResult(rawData);
+                boolean isRemaining = swissMatchRepository.existsByRoundIdAndStatusIn(result.roundId(), List.of(QueueStatus.PENDING, QueueStatus.QUEUED));
+                if (!isRemaining) {
+                    log.info("[스위스리그] roundId={} 라운드 매치 결과 처리 완료", result.roundId());
+                    swissService.aggregateSwissRound(result.roundId());
+                }
             } catch (Exception e) {
                 if (!running || Thread.currentThread().isInterrupted())
                     break;
@@ -141,7 +160,7 @@ public class RedisResultWorker implements CommandLineRunner, DisposableBean {
         Long matchId = result.getMatchId();
         // 아래 코드 정상 호출해
         log.info("matchresult: {}", objectMapper.writeValueAsString(result));
-        CodeBattleMatch aiMatch = matchRepository.findById(matchId)
+        CodeMatch aiMatch = matchRepository.findById(matchId)
                 .orElseThrow(() -> new RuntimeException("매치를 찾을 수 없습니다.: " + matchId));
         // submission 조회 삭제
         if (aiMatch.getStatus() == QueueStatus.QUEUED) {

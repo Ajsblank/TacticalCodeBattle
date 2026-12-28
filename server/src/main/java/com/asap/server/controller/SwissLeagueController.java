@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.asap.server.domain.ContestSwissSession;
+import com.asap.server.domain.SwissSession;
 import com.asap.server.dto.response.ContestSessionListResponse;
 import com.asap.server.dto.response.SwissLeaderBoardResponse;
 import com.asap.server.dto.response.SwissResultResponse;
@@ -25,7 +25,7 @@ import lombok.RequiredArgsConstructor;
 @RestController
 @RequestMapping("/api/swiss")
 @RequiredArgsConstructor
-public class SwissLeagureController {
+public class SwissLeagueController {
     private final SwissLeagueService swissService;
 
     @Operation(summary = "스위스 세션 목록 조회", description = "세션 번호별 최신 세션 하나씩 반환합니다.")
@@ -66,7 +66,7 @@ public class SwissLeagureController {
 
     @PostMapping("/{contestId}/scheduleSwissLeague")
     @Operation(summary = "스위스 리그를 예약합니다.", description = "스케줄을 받아 스위스 세션을 예약합니다.")
-    public ResponseEntity<Map<String, List<ContestSwissSession>>> createSwissSession(
+    public ResponseEntity<Map<String, List<SwissSession>>> createSwissSession(
             @PathVariable Long contestId,
             @RequestBody List<LocalDateTime> scheduledTimes) {
 

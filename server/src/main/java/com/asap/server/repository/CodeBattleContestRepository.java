@@ -35,4 +35,6 @@ public interface CodeBattleContestRepository extends JpaRepository<CodeBattleCon
     Page<ContestListProjection> findByStatusAndDeletedAtIsNull(ContestStatus status, Pageable pageable);
 
     Page<ContestListProjection> findAllByDeletedAtIsNull(Pageable pageable);
+
+    List<CodeBattleContest> findAllByStatusInAndDeletedAtIsNotNull( List<ContestStatus> statuses);
 }

@@ -1,7 +1,6 @@
 package com.asap.server.domain;
 
 import java.time.LocalDateTime;
-import java.util.Objects;
 
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -24,48 +23,42 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 @Entity
-@Table(name = "code_battle_submission")
+@Table(name = "contest_sample_code")
 @Getter
 @NoArgsConstructor
-public class CodeBattleSubmission {
+public class ContestSampleCode {
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
 
   @ManyToOne
-  @JoinColumn(name = "user_id", foreignKey = @ForeignKey(name = "fk_submission_user"))
-  private Users user;
-
-  @ManyToOne
-  @JoinColumn(name = "contest_id", foreignKey = @ForeignKey(name = "fk_submission_contest"))
+  @JoinColumn(name = "contest_id", foreignKey = @ForeignKey(name = "fk_contest_sample_code_contest"))
   private CodeBattleContest contest;
+
+  @Column(name = "sample_order")
+  private Long sampleOrder;
 
   @Enumerated(EnumType.STRING)
   @JdbcTypeCode(SqlTypes.NAMED_ENUM)
   @Column(columnDefinition = "language", nullable = false)
-  private CodeLanguage language;
+  private CodeLanguage language = CodeLanguage.CPP;
 
-  @Column(nullable = false, name = "code", columnDefinition = "TEXT")
+  @Column(columnDefinition = "TEXT")
   private String code;
 
-  @Column
-  private String result;
+  @Column(nullable = false)
+  private LocalDateTime created_at;
 
-  @Column(name = "created_at")
-  private LocalDateTime createdAt;
-
-  public CodeBattleSubmission(Users user, CodeBattleContest contest, CodeLanguage language, String sourceCode,
-                              String result) {
-    this.user = user;
+  public ContestSampleCode(CodeBattleContest contest, Long sampleOrder, String code, CodeLanguage language) {
     this.contest = contest;
-    this.language = Objects.requireNonNull(language, "language는 null일 수 없습니다.");
-    this.code = sourceCode;
-    this.result = result;
+    this.sampleOrder = sampleOrder;
+    this.code = code;
+    this.language = language;
   }
 
   @PrePersist
   protected void onCreate() {
-    createdAt = LocalDateTime.now();
+    created_at = LocalDateTime.now();
   }
 }

@@ -27,16 +27,19 @@ public class ContestResult {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "session_id", nullable = false, unique = true)
-    private ContestSwissSession session;
+    private SwissSession session;
+
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false, columnDefinition = "jsonb")
     private Map<String, Object> result;
+    
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
-    public static ContestResult of(ContestSwissSession session) {
+    public static ContestResult of(SwissSession session) {
         ContestResult contestResult = new ContestResult();
         contestResult.session = session;
         return contestResult;

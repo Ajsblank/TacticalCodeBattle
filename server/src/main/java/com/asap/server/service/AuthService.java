@@ -17,7 +17,7 @@ import com.asap.server.dto.request.SignupRequest;
 import com.asap.server.dto.request.WithdrawRequest;
 import com.asap.server.dto.response.LoginResponse;
 import com.asap.server.repository.CodeBattleContestRepository;
-import com.asap.server.repository.CodeBattleParticipantRepository;
+import com.asap.server.repository.ContestParticipantRepository;
 import com.asap.server.repository.ContestReviewerRepository;
 import com.asap.server.repository.usersRepository;
 
@@ -37,7 +37,7 @@ public class AuthService {
     private final TokenService tokenService;
     private final MailService mailService;
     private final ProfileService profileService;
-    private final CodeBattleParticipantRepository participantRepository;
+    private final ContestParticipantRepository participantRepository;
     private final ContestReviewerRepository contestReviewerRepository;
     private final Map<String, PendingSignup> pendingSignupStore = new ConcurrentHashMap<>();
     private final CodeBattleContestRepository contestRepository;

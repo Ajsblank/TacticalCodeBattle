@@ -25,18 +25,18 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 @Entity
-@Table(name = "contest_swiss_round")
+@Table(name = "swiss_round")
 @Getter
 @Setter
 @NoArgsConstructor
-public class ContestSwissRound {
+public class SwissRound {
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
   private Long id;
 
   @ManyToOne(fetch = FetchType.LAZY)
   @JoinColumn(name = "session_id")
-  private ContestSwissSession session;
+  private SwissSession session;
 
   @Column(name = "round_number")
   private Integer roundNumber;
@@ -46,18 +46,13 @@ public class ContestSwissRound {
   @Column(name = "status")
   private ContestStatus status;
 
-  @JdbcTypeCode(SqlTypes.NAMED_ENUM)
-  @Enumerated(EnumType.STRING)
-  @Column(name = "queue_status")
-  private QueueStatus queueStatus = QueueStatus.PENDING;
-
   @Column(name = "started_at")
   private LocalDateTime startedAt;
   @Column(name = "finished_at")
   private LocalDateTime finishedAt;
 
   @Builder
-  public ContestSwissRound(ContestSwissSession session, Integer roundNumber, ContestStatus status) {
+  public SwissRound(SwissSession session, Integer roundNumber, ContestStatus status) {
     this.session = session;
     this.roundNumber = roundNumber;
     this.status = status;

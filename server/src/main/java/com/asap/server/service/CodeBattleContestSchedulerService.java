@@ -15,10 +15,10 @@ import org.springframework.scheduling.support.CronTrigger;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import com.asap.server.domain.CodeBattleParticipant;
+import com.asap.server.domain.ContestParticipant;
 import com.asap.server.repository.CodeBattleContestRepository;
-import com.asap.server.repository.CodeBattleMatchRepository;
-import com.asap.server.repository.CodeBattleParticipantRepository;
+import com.asap.server.repository.ContestMatchRepository;
+import com.asap.server.repository.ContestParticipantRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import lombok.RequiredArgsConstructor;
@@ -34,8 +34,8 @@ public class CodeBattleContestSchedulerService {
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
     private final CodeBattleContestRepository contestRepository;
-    private final CodeBattleParticipantRepository participantRepository;
-    private final CodeBattleMatchRepository matchRepository;
+    private final ContestParticipantRepository participantRepository;
+    private final ContestMatchRepository matchRepository;
 
     private static final String CODE_BATTLE_AI_QUEUE_KEY = "code_battle_ai_queue";
 
@@ -73,10 +73,10 @@ public class CodeBattleContestSchedulerService {
 
         try {
             // 해당 대회의 참가자 목록 조회
-            List<CodeBattleParticipant> participants = participantRepository.findByContestId(contestId);
+            List<ContestParticipant> participants = participantRepository.findByContestId(contestId);
 
             // 모든 참가자의 score를 0으로 초기화
-            for (CodeBattleParticipant p : participants) {
+            for (ContestParticipant p : participants) {
                 p.setScore(0);
             }
             participantRepository.saveAll(participants); // 초기화된 점수 DB 반영

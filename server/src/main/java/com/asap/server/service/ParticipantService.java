@@ -4,14 +4,14 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Service;
 
 import com.asap.server.domain.CodeBattleContest;
-import com.asap.server.domain.CodeBattleParticipant;
+import com.asap.server.domain.ContestParticipant;
 import com.asap.server.domain.Users;
 import com.asap.server.dto.request.CodeSubmitRequest;
 import com.asap.server.dto.request.TestSubmitRequest;
 import com.asap.server.dto.response.ContestParticipantResponse;
 import com.asap.server.global.type.ContestStatus;
 import com.asap.server.repository.CodeBattleContestRepository;
-import com.asap.server.repository.CodeBattleParticipantRepository;
+import com.asap.server.repository.ContestParticipantRepository;
 import com.asap.server.repository.usersRepository;
 
 import lombok.extern.slf4j.Slf4j;
@@ -24,7 +24,7 @@ import org.springframework.data.domain.Pageable;
 @Service
 @RequiredArgsConstructor
 public class ParticipantService {
-    private final CodeBattleParticipantRepository participantRepository;
+    private final ContestParticipantRepository participantRepository;
     private final CodeBattleContestRepository contestRepository;
     private final usersRepository userRepository;
     private final CodeService codeService;
@@ -51,13 +51,13 @@ public class ParticipantService {
             throw new IllegalArgumentException("대회 최대 참가자 수를 초과했습니다.");
         }
 
-        CodeBattleParticipant participant = new CodeBattleParticipant(user, contest, 0, null);
+        ContestParticipant participant = new ContestParticipant(user, contest, 0, null);
         participantRepository.save(participant);
     }
 
     @Transactional
     public void cancelJoinContest(Long contestId, Long userId) {
-        CodeBattleParticipant participant = participantRepository.findByUserIdAndContestId(userId, contestId)
+        ContestParticipant participant = participantRepository.findByUserIdAndContestId(userId, contestId)
                 .orElseThrow(
                         () -> contestRepository.existsById(contestId)
                                 ? new IllegalArgumentException("참가 내역이 없습니다.")
@@ -104,7 +104,7 @@ public class ParticipantService {
                     });
 
             if (participantRepository.findByUserIdAndContestId(user.getId(), contestId).isEmpty())
-                participantRepository.save(new CodeBattleParticipant(user, contest, 0, null));
+                participantRepository.save(new ContestParticipant(user, contest, 0, null));
 
             CodeSubmitRequest request = new CodeSubmitRequest();
             request.setContestId(contestId);

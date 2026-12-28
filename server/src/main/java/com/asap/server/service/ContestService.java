@@ -13,8 +13,8 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.asap.server.domain.CodeBattleContest;
-import com.asap.server.domain.CodeBattleExampleAI;
-import com.asap.server.domain.CodeBattleSampleCode;
+import com.asap.server.domain.ContestExampleAi;
+import com.asap.server.domain.ContestSampleCode;
 import com.asap.server.domain.ContestReviewer;
 import com.asap.server.domain.Users;
 import com.asap.server.dto.request.ContestCreateRequest;
@@ -35,10 +35,10 @@ import com.asap.server.global.type.ContestStatus;
 import com.asap.server.global.type.CodeLanguage;
 import com.asap.server.global.type.QueueStatus;
 import com.asap.server.repository.CodeBattleContestRepository;
-import com.asap.server.repository.CodeBattleExampleAIRepository;
-import com.asap.server.repository.CodeBattleMatchRepository;
-import com.asap.server.repository.CodeBattleSampleCodeRepository;
-import com.asap.server.repository.CodeBattleSubmissionRepository;
+import com.asap.server.repository.ContestExampleAIRepository;
+import com.asap.server.repository.ContestMatchRepository;
+import com.asap.server.repository.ContestSampleCodeRepository;
+import com.asap.server.repository.ContestSubmissionRepository;
 import com.asap.server.repository.ContestReviewerRepository;
 import com.asap.server.repository.usersRepository;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -54,14 +54,14 @@ import lombok.extern.slf4j.Slf4j;
 public class ContestService {
 
     private final CodeBattleContestRepository contestRepository;
-    private final CodeBattleExampleAIRepository exampleAIRepository;
+    private final ContestExampleAIRepository exampleAIRepository;
     private final ContestReviewerRepository reviewerRepository;
     private final usersRepository userRepository;
     private final ContestRunService contestRun;
     private final ContestReviewerRepository contestReviewerRepository;
-    private final CodeBattleMatchRepository matchRepository;
-    private final CodeBattleSubmissionRepository submissionRepository;
-    private final CodeBattleSampleCodeRepository sampleCodeRepository;
+    private final ContestMatchRepository matchRepository;
+    private final ContestSubmissionRepository submissionRepository;
+    private final ContestSampleCodeRepository sampleCodeRepository;
     private final StringRedisTemplate redisTemplate;
     private final ObjectMapper objectMapper;
 
@@ -157,13 +157,13 @@ public class ContestService {
         CodeBattleContest savedContest = contestRepository.save(contest);
         Long order = 1L;
         for (ExampleAiRequest req : request.getExampleAiCodes()) {
-            exampleAIRepository.save(new CodeBattleExampleAI(savedContest, order, req.getDescription(), req.getCode(),req.getLanguage()));
+            exampleAIRepository.save(new ContestExampleAi(savedContest, order, req.getDescription(), req.getCode(),req.getLanguage()));
             order++;
         }
         order = 1L;
         for (SampleCodeRequest sampleCode : request.getSampleCodes()) {
             sampleCodeRepository.save(
-                    new CodeBattleSampleCode(savedContest, order, sampleCode.getCode(), sampleCode.getLanguage()));
+                    new ContestSampleCode(savedContest, order, sampleCode.getCode(), sampleCode.getLanguage()));
             order++;
         }
         return savedContest;
@@ -264,13 +264,13 @@ public class ContestService {
         // 정밀한 로직 필요
         Long order = 1L;
         for (ExampleAiRequest req : request.getExampleAiCodes()) {
-            exampleAIRepository.save(new CodeBattleExampleAI(contest, order, req.getDescription(), req.getCode(),req.getLanguage()));
+            exampleAIRepository.save(new ContestExampleAi(contest, order, req.getDescription(), req.getCode(),req.getLanguage()));
             order++;
         }
         order = 1L;
         for (SampleCodeRequest sampleCode : request.getSampleCodes()) {
             sampleCodeRepository.save(
-                    new CodeBattleSampleCode(contest, order, sampleCode.getCode(), sampleCode.getLanguage()));
+                    new ContestSampleCode(contest, order, sampleCode.getCode(), sampleCode.getLanguage()));
             order++;
         }
 

@@ -22,11 +22,11 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 @Entity
-@Table(name = "code_battle_match")
+@Table(name = "code_match")
 @Getter
 @Setter
 @NoArgsConstructor
-public class CodeBattleMatch implements MatchResult {
+public class CodeMatch implements MatchResult {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -46,11 +46,11 @@ public class CodeBattleMatch implements MatchResult {
 
     @ManyToOne
     @JoinColumn(name = "user1_submission_id", foreignKey = @ForeignKey(name = "fk_match_user1_submission"))
-    private CodeBattleSubmission user1Submission;
+    private ContestSubmission user1Submission;
 
     @ManyToOne
     @JoinColumn(name = "user2_submission_id", foreignKey = @ForeignKey(name = "fk_match_user2_submission"))
-    private CodeBattleSubmission user2Submission;
+    private ContestSubmission user2Submission;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)
@@ -68,15 +68,15 @@ public class CodeBattleMatch implements MatchResult {
     private ResultType result;
 
     @Column(nullable = false)
-    private LocalDateTime created_at;
+    private LocalDateTime createdAt;
 
     @Column(name = "ai_order")
     private Long aiOrder;
 
     @Builder
-    public CodeBattleMatch(CodeBattleContest contest, Users user1, Users user2, Users winner, String log,
-                           Long aiOrder, CodeBattleSubmission user1Submission,
-                           CodeBattleSubmission user2Submission, ResultType result) {
+    public CodeMatch(CodeBattleContest contest, Users user1, Users user2, Users winner, String log,
+                     Long aiOrder, ContestSubmission user1Submission,
+                     ContestSubmission user2Submission, ResultType result) {
         this.contest = contest;
         this.user1 = user1;
         this.user2 = user2;
@@ -90,6 +90,6 @@ public class CodeBattleMatch implements MatchResult {
 
     @PrePersist
     protected void onCreate() {
-        created_at = LocalDateTime.now();
+        createdAt = LocalDateTime.now();
     }
 }

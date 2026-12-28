@@ -23,10 +23,10 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 @Entity
-@Table(name = "code_battle_example_ai")
+@Table(name = "contest_example_ai")
 @Getter
 @NoArgsConstructor
-public class CodeBattleExampleAI {
+public class ContestExampleAi {
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -53,7 +53,7 @@ public class CodeBattleExampleAI {
   @Column(nullable = false)
   private LocalDateTime created_at;
 
-  public CodeBattleExampleAI(CodeBattleContest contest, Long exampleOrder, String description, String code, CodeLanguage language) {
+  public ContestExampleAi(CodeBattleContest contest, Long exampleOrder, String description, String code, CodeLanguage language) {
     this.contest = contest;
     this.exampleOrder = exampleOrder;
     this.description = description;
@@ -61,7 +61,7 @@ public class CodeBattleExampleAI {
     this.language = language;
   }
 
-  public CodeBattleExampleAI(CodeBattleContest contest, Long exampleOrder, String code) {
+  public ContestExampleAi(CodeBattleContest contest, Long exampleOrder, String code) {
     this.contest = contest;
     this.exampleOrder = exampleOrder;
     this.code = code;

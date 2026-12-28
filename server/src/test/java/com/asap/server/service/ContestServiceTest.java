@@ -44,10 +44,10 @@ import com.asap.server.global.type.ContestStatus;
 import com.asap.server.global.type.CodeLanguage;
 import com.asap.server.global.type.QueueStatus;
 import com.asap.server.repository.CodeBattleContestRepository;
-import com.asap.server.repository.CodeBattleExampleAIRepository;
-import com.asap.server.repository.CodeBattleMatchRepository;
-import com.asap.server.repository.CodeBattleSampleCodeRepository;
-import com.asap.server.repository.CodeBattleSubmissionRepository;
+import com.asap.server.repository.ContestExampleAIRepository;
+import com.asap.server.repository.ContestMatchRepository;
+import com.asap.server.repository.ContestSampleCodeRepository;
+import com.asap.server.repository.ContestSubmissionRepository;
 import com.asap.server.repository.ContestReviewerRepository;
 import com.asap.server.repository.usersRepository;
 
@@ -60,7 +60,7 @@ class ContestServiceTest {
         @Mock
         private CodeBattleContestRepository contestRepository;
         @Mock
-        private CodeBattleExampleAIRepository exampleAIRepository;
+        private ContestExampleAIRepository exampleAIRepository;
         @Mock
         private ContestReviewerRepository reviewerRepository;
         @Mock
@@ -68,11 +68,11 @@ class ContestServiceTest {
         @Mock
         private ContestRunService contestRun;
         @Mock
-        private CodeBattleMatchRepository matchRepository;
+        private ContestMatchRepository matchRepository;
         @Mock
-        private CodeBattleSampleCodeRepository sampleCodeRepository;
+        private ContestSampleCodeRepository sampleCodeRepository;
         @Mock
-        private CodeBattleSubmissionRepository submissionRepository;
+        private ContestSubmissionRepository submissionRepository;
 
         @InjectMocks
         private ContestService contestService;
@@ -103,10 +103,10 @@ class ContestServiceTest {
 
         @Test
         void mySubmissions_includeEmptyAndPendingMatches() {
-                var first = mock(CodeBattleSubmissionRepository.SubmissionSummary.class);
-                var second = mock(CodeBattleSubmissionRepository.SubmissionSummary.class);
-                var completed = mock(CodeBattleMatchRepository.SubmissionMatch.class);
-                var pending = mock(CodeBattleMatchRepository.SubmissionMatch.class);
+                var first = mock(ContestSubmissionRepository.SubmissionSummary.class);
+                var second = mock(ContestSubmissionRepository.SubmissionSummary.class);
+                var completed = mock(ContestMatchRepository.SubmissionMatch.class);
+                var pending = mock(ContestMatchRepository.SubmissionMatch.class);
                 when(first.getSubmissionId()).thenReturn(10L);
                 when(first.getLanguage()).thenReturn(CodeLanguage.CPP);
                 when(second.getSubmissionId()).thenReturn(11L);

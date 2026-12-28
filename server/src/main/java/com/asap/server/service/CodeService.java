@@ -11,25 +11,23 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionSynchronization;
-
 import com.asap.server.domain.CodeBattleContest;
-import com.asap.server.domain.CodeBattleExampleAI;
-import com.asap.server.domain.CodeBattleMatch;
-import com.asap.server.domain.CodeBattleParticipant;
-import com.asap.server.domain.CodeBattleSubmission;
+import com.asap.server.domain.ContestExampleAi;
+import com.asap.server.domain.CodeMatch;
+import com.asap.server.domain.ContestParticipant;
+import com.asap.server.domain.ContestSubmission;
 import com.asap.server.domain.Users;
 import com.asap.server.dto.request.CodeBattleTestRequest;
 import com.asap.server.dto.request.CodeSubmitRequest;
 import com.asap.server.dto.request.ManualSubmissionRequest;
 import com.asap.server.dto.response.CodeSubmitResponse;
 import com.asap.server.repository.CodeBattleContestRepository;
-import com.asap.server.repository.CodeBattleExampleAIRepository;
-import com.asap.server.repository.CodeBattleMatchRepository;
-import com.asap.server.repository.CodeBattleParticipantRepository;
-import com.asap.server.repository.CodeBattleSubmissionRepository;
+import com.asap.server.repository.ContestExampleAIRepository;
+import com.asap.server.repository.ContestMatchRepository;
+import com.asap.server.repository.ContestParticipantRepository;
+import com.asap.server.repository.ContestSubmissionRepository;
 import com.asap.server.repository.usersRepository;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -39,11 +37,11 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class CodeService {
     private final usersRepository userRepository;
-    private final CodeBattleExampleAIRepository exampleAIRepository;
-    private final CodeBattleMatchRepository matchRepository;
+    private final ContestExampleAIRepository exampleAIRepository;
+    private final ContestMatchRepository matchRepository;
     private final CodeBattleContestRepository contestRepository;
-    private final CodeBattleSubmissionRepository submissionRepository;
-    private final CodeBattleParticipantRepository participantRepository;
+    private final ContestSubmissionRepository submissionRepository;
+    private final ContestParticipantRepository participantRepository;
     private final MatchQueueStatusService matchQueueStatusService;
     private static final String CODE_BATTLE_AI_QUEUE_KEY = "code_battle_ai_queue";
     private static final String CODE_BATTLE_TEST_QUEUE_KEY = "code_battle_test_queue";
@@ -63,17 +61,17 @@ public class CodeService {
         Users user = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 유저입니다."));
 
-        CodeBattleParticipant participant = participantRepository
+        ContestParticipant participant = participantRepository
                 .findByUserIdAndContestId(userId, contestId)
                 .orElseThrow(() -> new IllegalArgumentException("참가 이력이 없는 유저입니다."));
 
-        List<CodeBattleExampleAI> aiList = exampleAIRepository
+        List<ContestExampleAi> aiList = exampleAIRepository
                 .findByContestIdOrderByExampleOrderAsc(contest.getId());
         if (aiList.isEmpty()) {
             throw new IllegalArgumentException("대회에 등록된 예시 AI가 없어 채점을 시작할 수 없습니다.");
         }
 
-        CodeBattleSubmission submission = new CodeBattleSubmission(
+        ContestSubmission submission = new ContestSubmission(
                 user,
                 contest,
                 request.getLanguage(),
@@ -93,26 +91,22 @@ public class CodeService {
         } else {
             log.info("MANUAL 모드 - 최신 제출 코드 저장 스킵 (기존 선택 유지)");
         }
-
         List<Payload> payloads = new ArrayList<>();
-        for (CodeBattleExampleAI ai : aiList) {
+        for (ContestExampleAi ai : aiList) {
             Users aiUser = userRepository.getReferenceById(1L);
-            Users submitter = user;
 
-            CodeBattleMatch aiMatch = CodeBattleMatch.builder()
+            CodeMatch aiMatch = CodeMatch.builder()
                     .contest(contest)
-                    .user1(submitter)
+                    .user1(user)
                     .user2(aiUser)
                     .user1Submission(submission)
-                    .winner(null)
-                    .log(null)
                     .result(ResultType.PENDING)
                     .aiOrder(ai.getExampleOrder())
                     .build();
-            matchRepository.save(aiMatch);
+            CodeMatch saved = matchRepository.save(aiMatch);
 
             ObjectNode rootNode = objectMapper.createObjectNode();
-            rootNode.put("matchId", aiMatch.getId());
+            rootNode.put("matchId", saved.getId());
             rootNode.put("timeLimitSec", contest.getTimeLimitSec());
             rootNode.put("memoryLimitMb", contest.getMemoryLimitMB());
             rootNode.put("aiOrder", ai.getExampleOrder());
@@ -127,39 +121,30 @@ public class CodeService {
             languagesNode.put("player1", request.getLanguage().name().toLowerCase());
             languagesNode.put("player2", ai.getLanguage().name().toLowerCase());
             try {
-                payloads.add(new Payload(aiMatch.getId(), objectMapper.writeValueAsString(rootNode)));
+                payloads.add(new Payload(saved.getId(), objectMapper.writeValueAsString(rootNode)));
 
             } catch (Exception e) {
-                log.error("JSON 변환 실패 - matchId: {}", aiMatch.getId(), e);
+                log.error("JSON 변환 실패 - matchId: {}", saved.getId(), e);
                 throw new RuntimeException("JSON 변환 중 오류가 발생했습니다.", e);
             }
         }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                for (Payload payload : payloads) {
-                    try {
-                        matchQueueStatusService.markQueued(payload.matchId());
-                    } catch (Exception e) {
-                        log.error("Failed to mark match as QUEUED; payload was not sent - matchId: {}", payload.matchId(), e);
-                        continue;
-                    }
-                    try {
-                        redisTemplate.opsForList().leftPush(CODE_BATTLE_AI_QUEUE_KEY, payload.json());
-                        log.info("Payload pushed to Redis - matchId: {}", payload.matchId());
-                    } catch (Exception e) {
-                        log.error("Failed to confirm Redis payload delivery; match remains QUEUED and requires investigation - matchId: {}",
-                                payload.matchId(), e);
-                    }
+                try {
+                    redisTemplate.opsForList().leftPushAll(CODE_BATTLE_AI_QUEUE_KEY, payloads.stream().map(Payload::json).toArray(String[]::new));
+                    log.info("Payload pushed to Redis for userId: {}, contestId: {}", userId, contestId);
+                } catch (Exception e) {
+                    log.error("Failed to deliver AI code to redis for userId: {}, contestId: {}", userId, contestId, e);
                 }
+                matchQueueStatusService.markQueued(payloads.stream().map(Payload::matchId).toList());
             }
         });
-
         return new CodeSubmitResponse(true, "코드 배틀 제출 완료 (ID: " + submission.getId() + ")", submission.getId());
     }
 
     public String getSubmitCode(Long submissionId, Long userId) {
-        CodeBattleSubmission submission = submissionRepository.findById(submissionId)
+        ContestSubmission submission = submissionRepository.findById(submissionId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 제출입니다."));
 
         if (!submission.getUser().getId().equals(userId))
@@ -173,12 +158,10 @@ public class CodeService {
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 대회입니다."));
         Users verifyUser = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 사용자입니다."));
-        CodeBattleMatch verifyMatch = CodeBattleMatch.builder()
+        CodeMatch verifyMatch = CodeMatch.builder()
                 .contest(contest)
                 .user1(verifyUser)
                 .user2(verifyUser)
-                .winner(null)
-                .log(null)
                 .result(ResultType.PENDING)
                 .build();
         matchRepository.save(verifyMatch);
@@ -211,8 +194,8 @@ public class CodeService {
 
     @Transactional
     public CodeSubmitResponse manualSelectSubmission(Long contestId, Long userId,
-            ManualSubmissionRequest request) {
-        CodeBattleSubmission submission = submissionRepository.findById(request.getSubmissionId())
+                                                     ManualSubmissionRequest request) {
+        ContestSubmission submission = submissionRepository.findById(request.getSubmissionId())
                 .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 제출입니다."));
 
         if (!contestId.equals(submission.getContest().getId())) {
@@ -222,7 +205,7 @@ public class CodeService {
         if (!userId.equals(submission.getUser().getId())) {
             throw new IllegalArgumentException("본인의 제출만 선택할 수 있습니다.");
         }
-        CodeBattleParticipant participant = participantRepository
+        ContestParticipant participant = participantRepository
                 .findByUserIdAndContestId(userId, contestId)
                 .orElseThrow(() -> new IllegalArgumentException("대회 참가 이력이 없습니다."));
 
@@ -241,7 +224,7 @@ public class CodeService {
         if (!contestRepository.existsById(contestId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "존재하지 않는 대회입니다.");
         }
-        CodeBattleParticipant participant = participantRepository
+        ContestParticipant participant = participantRepository
                 .findByUserIdAndContestId(userId, contestId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "참가 이력이 없는 유저입니다."));
 

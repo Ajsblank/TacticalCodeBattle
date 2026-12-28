@@ -21,10 +21,10 @@ import lombok.Setter;
 @Getter
 @Setter
 @NoArgsConstructor
-@Table(name = "code_battle_participant", uniqueConstraints = {
+@Table(name = "contest_participant", uniqueConstraints = {
     @UniqueConstraint(name = "uk_participant_user_contest", columnNames = { "user_id", "contest_id" })
 })
-public class CodeBattleParticipant {
+public class ContestParticipant {
 
   @Id
   @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -40,7 +40,7 @@ public class CodeBattleParticipant {
 
   @ManyToOne
   @JoinColumn(name = "submission_id", foreignKey = @ForeignKey(name = "fk_participant_submission"))
-  private CodeBattleSubmission submission;
+  private ContestSubmission submission;
 
   @Column(name = "is_manual", nullable = false)
   private boolean isManual = false;
@@ -51,7 +51,7 @@ public class CodeBattleParticipant {
   @Column(nullable = false)
   private LocalDateTime created_at;
 
-  public CodeBattleParticipant(Users user, CodeBattleContest contest, Integer score, CodeBattleSubmission submission) {
+  public ContestParticipant(Users user, CodeBattleContest contest, Integer score, ContestSubmission submission) {
     this.user = user;
     this.contest = contest;
     this.score = score;

@@ -2,7 +2,7 @@ package com.asap.server.dto.response;
 
 import java.time.LocalDateTime;
 
-import com.asap.server.domain.ContestSwissSession;
+import com.asap.server.domain.SwissSession;
 import com.asap.server.global.type.ContestStatus;
 
 import lombok.AllArgsConstructor;
@@ -15,7 +15,7 @@ public class ContestSessionListResponse {
   private LocalDateTime scheduledAt;
   private ContestStatus status;
 
-  public static ContestSessionListResponse from(ContestSwissSession session) {
+  public static ContestSessionListResponse from(SwissSession session) {
     return new ContestSessionListResponse(
         session.getSessionNumber(),
         session.getScheduledAt(),

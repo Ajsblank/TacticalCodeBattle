@@ -1,6 +1,6 @@
 package com.asap.server.dto.response;
 
-import com.asap.server.domain.CodeBattleMatch;
+import com.asap.server.domain.CodeMatch;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -14,7 +14,7 @@ public class CodeBattleAiMatchResult {
     private String status; // 승패 (WIN, LOSS, DRAW)
     private String log; // 대결 로그
 
-    public static CodeBattleAiMatchResult from(CodeBattleMatch match, Long userId) {
+    public static CodeBattleAiMatchResult from(CodeMatch match, Long userId) {
         if (match == null)
             return null;
 

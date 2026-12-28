@@ -2,7 +2,7 @@ package com.asap.server.dto.response;
 
 import java.time.LocalDateTime;
 
-import com.asap.server.domain.CodeBattleParticipant;
+import com.asap.server.domain.ContestParticipant;
 
 import lombok.Builder;
 import lombok.Getter;
@@ -20,7 +20,7 @@ public class ContestParticipantResponse {
   private Integer score;
   private LocalDateTime joinedAt;
 
-  public static ContestParticipantResponse from(CodeBattleParticipant participant) {
+  public static ContestParticipantResponse from(ContestParticipant participant) {
     String nickname = participant.getUser().getProfile().getNickname();
     int tag = participant.getUser().getProfile().getTag();
     String tagCode = String.format("%04d", tag);

@@ -2,7 +2,7 @@ package com.asap.server.dto.response;
 
 import java.time.LocalDateTime;
 
-import com.asap.server.domain.CodeBattleSubmission;
+import com.asap.server.domain.ContestSubmission;
 
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -18,7 +18,7 @@ public class SubmissionCodeResponse {
     private String result;
     private LocalDateTime createdAt;
 
-    public static SubmissionCodeResponse of(CodeBattleSubmission submission, String code) {
+    public static SubmissionCodeResponse of(ContestSubmission submission, String code) {
         return SubmissionCodeResponse.builder()
                 .submissionId(submission.getId())
                 .language(submission.getLanguage().name())

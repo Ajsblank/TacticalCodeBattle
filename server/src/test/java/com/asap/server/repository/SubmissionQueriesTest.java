@@ -34,9 +34,9 @@ class SubmissionQueriesTest {
 
     @Configuration
     @EnableTransactionManagement
-    @EnableJpaRepositories(basePackageClasses = CodeBattleSubmissionRepository.class,
+    @EnableJpaRepositories(basePackageClasses = ContestSubmissionRepository.class,
             includeFilters = @Filter(type = FilterType.ASSIGNABLE_TYPE,
-                    classes = {CodeBattleSubmissionRepository.class, CodeBattleMatchRepository.class}))
+                    classes = {ContestSubmissionRepository.class, ContestMatchRepository.class}))
     static class Config {
         @Bean
         DataSource dataSource() {
@@ -68,8 +68,10 @@ class SubmissionQueriesTest {
     }
 
     @Autowired DataSource dataSource;
-    @Autowired CodeBattleSubmissionRepository submissions;
-    @Autowired CodeBattleMatchRepository matches;
+    @Autowired
+    ContestSubmissionRepository submissions;
+    @Autowired
+    ContestMatchRepository matches;
 
     @BeforeEach
     void setUp() {
@@ -109,10 +111,10 @@ class SubmissionQueriesTest {
     @Test
     void projectionsFilterOwnershipAndAiWithoutSelectingCode() {
         var summaries = submissions.findSummaries(5L, 2L);
-        assertThat(summaries).extracting(CodeBattleSubmissionRepository.SubmissionSummary::getSubmissionId)
+        assertThat(summaries).extracting(ContestSubmissionRepository.SubmissionSummary::getSubmissionId)
                 .containsExactly(11L, 10L);
         var results = matches.findAiMatchesForSubmissions(List.of(10L, 11L), 5L, 2L, 1L);
-        assertThat(results).extracting(CodeBattleMatchRepository.SubmissionMatch::getMatchId)
+        assertThat(results).extracting(ContestMatchRepository.SubmissionMatch::getMatchId)
                 .containsExactly(20L, 23L);
         assertThat(sqlStatements).hasSize(2);
         assertThat(sqlStatements.get(0).toLowerCase()).doesNotMatch("(?s).*\\.code\\b.*");

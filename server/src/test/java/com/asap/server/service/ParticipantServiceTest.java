@@ -24,7 +24,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.asap.server.domain.CodeBattleContest;
-import com.asap.server.domain.CodeBattleParticipant;
+import com.asap.server.domain.ContestParticipant;
 import com.asap.server.domain.Profile;
 import com.asap.server.domain.Users;
 import com.asap.server.dto.request.CodeSubmitRequest;
@@ -33,14 +33,14 @@ import com.asap.server.dto.response.ContestParticipantResponse;
 import com.asap.server.global.type.ContestStatus;
 import com.asap.server.global.type.CodeLanguage;
 import com.asap.server.repository.CodeBattleContestRepository;
-import com.asap.server.repository.CodeBattleParticipantRepository;
+import com.asap.server.repository.ContestParticipantRepository;
 import com.asap.server.repository.usersRepository;
 
 @ExtendWith(MockitoExtension.class)
 @DisplayName("ParticipantService 단위 테스트")
 class ParticipantServiceTest {
 
-    @Mock private CodeBattleParticipantRepository participantRepository;
+    @Mock private ContestParticipantRepository participantRepository;
     @Mock private CodeBattleContestRepository contestRepository;
     @Mock private usersRepository userRepository;
     @Mock private CodeService codeService;
@@ -72,7 +72,7 @@ class ParticipantServiceTest {
 
         participantService.joinContest(1L, 2L);
 
-        ArgumentCaptor<CodeBattleParticipant> captor = ArgumentCaptor.forClass(CodeBattleParticipant.class);
+        ArgumentCaptor<ContestParticipant> captor = ArgumentCaptor.forClass(ContestParticipant.class);
         verify(participantRepository).save(captor.capture());
         assertThat(captor.getValue().getUser()).isSameAs(testUser);
         assertThat(captor.getValue().getContest()).isSameAs(testContest);
@@ -150,7 +150,7 @@ class ParticipantServiceTest {
     @Test
     @DisplayName("대회 참가 취소 성공")
     void cancelJoinContest_success() {
-        CodeBattleParticipant participant = new CodeBattleParticipant(testUser, testContest, 0, null);
+        ContestParticipant participant = new ContestParticipant(testUser, testContest, 0, null);
         when(participantRepository.findByUserIdAndContestId(2L, 1L)).thenReturn(Optional.of(participant));
 
         participantService.cancelJoinContest(1L, 2L);
@@ -183,7 +183,7 @@ class ParticipantServiceTest {
     @Test
     @DisplayName("대회 참가자 목록 조회 성공")
     void getContestParticipants_success() {
-        Page<CodeBattleParticipant> participants = new PageImpl<>(List.of());
+        Page<ContestParticipant> participants = new PageImpl<>(List.of());
         when(contestRepository.existsById(1L)).thenReturn(true);
         when(participantRepository.findAllByContestId(eq(1L), any(Pageable.class))).thenReturn(participants);
 
@@ -237,7 +237,7 @@ class ParticipantServiceTest {
         when(contestRepository.findById(1L)).thenReturn(Optional.of(testContest));
         when(userRepository.findByEmail("test_01@test.com")).thenReturn(Optional.of(testUser));
         when(participantRepository.findByUserIdAndContestId(2L, 1L))
-                .thenReturn(Optional.of(new CodeBattleParticipant(testUser, testContest, 0, null)));
+                .thenReturn(Optional.of(new ContestParticipant(testUser, testContest, 0, null)));
 
         String result = participantService.testerCodesSubmit(1L, 1L, request);
 
@@ -268,7 +268,7 @@ class ParticipantServiceTest {
 
         assertThat(result).isEqualTo("1~1번 유저 코드 제출 완료");
         verify(userRepository).save(any(Users.class));
-        verify(participantRepository).save(any(CodeBattleParticipant.class));
+        verify(participantRepository).save(any(ContestParticipant.class));
         verify(codeService).submitCode(eq(3L), any(CodeSubmitRequest.class));
     }
 

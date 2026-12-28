@@ -7,11 +7,11 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
-import com.asap.server.domain.CodeBattleSubmission;
+import com.asap.server.domain.ContestSubmission;
 import com.asap.server.global.type.CodeLanguage;
 
 @Repository
-public interface CodeBattleSubmissionRepository extends JpaRepository<CodeBattleSubmission, Long> {
+public interface ContestSubmissionRepository extends JpaRepository<ContestSubmission, Long> {
     interface SubmissionSummary {
         Long getSubmissionId();
 
@@ -32,7 +32,7 @@ public interface CodeBattleSubmissionRepository extends JpaRepository<CodeBattle
             select s.id as submissionId,
                    s.language as language,
                    s.code as code
-            from CodeBattleSubmission s
+            from ContestSubmission s
             where s.id in :submissionIds
             """)
     List<SubmissionContent> findContentsByIds(@Param("submissionIds") List<Long> submissionIds);
@@ -41,16 +41,16 @@ public interface CodeBattleSubmissionRepository extends JpaRepository<CodeBattle
             select s.id as submissionId,
                    s.language as language, 
                    s.createdAt as submittedAt
-            from CodeBattleSubmission s
+            from ContestSubmission s
             where s.contest.id = :contestId and s.user.id = :userId
             order by s.createdAt desc, s.id desc
             """)
     List<SubmissionSummary> findSummaries(@Param("contestId") Long contestId, @Param("userId") Long userId);
 
-    List<CodeBattleSubmission> findByContestIdAndUserId(Long contestId, Long userId);
+    List<ContestSubmission> findByContestIdAndUserId(Long contestId, Long userId);
 
-    List<CodeBattleSubmission> findByContest_Id(Long contestId);
+    List<ContestSubmission> findByContest_Id(Long contestId);
 
-    java.util.Optional<CodeBattleSubmission> findByIdAndContest_Id(Long submissionId, Long contestId);
+    java.util.Optional<ContestSubmission> findByIdAndContest_Id(Long submissionId, Long contestId);
 
 }

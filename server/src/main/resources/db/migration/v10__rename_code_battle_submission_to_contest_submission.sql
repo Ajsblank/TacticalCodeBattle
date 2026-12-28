@@ -1,0 +1,1 @@
+ALTER TABLE code_battle_submission RENAME TO contest_submission;

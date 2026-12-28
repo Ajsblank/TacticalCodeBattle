@@ -11,26 +11,20 @@ import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 import com.asap.server.domain.*;
-import com.asap.server.global.type.ResultType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Collectors;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
-import com.asap.server.repository.CodeBattleParticipantRepository;
-import com.asap.server.repository.ContestSwissSessionRepository;
-import com.asap.server.repository.ProfileRepository;
-
+import com.asap.server.repository.ContestParticipantRepository;
+import com.asap.server.repository.SwissSessionRepository;
 import jakarta.servlet.http.HttpServletResponse;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 @Service
@@ -51,9 +45,9 @@ public class SseService {
     private final Map<String, Object> sessionStates = new ConcurrentHashMap<>();
     // 현재는 sse 풀 하나만 생성
     private final ScheduledExecutorService heartbeatScheduler = Executors.newScheduledThreadPool(1);
-    private final ContestSwissSessionRepository sessionRepository;
+    private final SwissSessionRepository sessionRepository;
     // private final SwissLeagueService swissService;
-    private final CodeBattleParticipantRepository participantRepository;
+    private final ContestParticipantRepository participantRepository;
     private final CommonService commonService;
 
     public SseEmitter subscribe(Long userId) {
@@ -191,8 +185,10 @@ public class SseService {
      * 상태를 캐싱하고 구독자 전체에게 update 이벤트 전송
      * data는 DTO 그대로 넘기면 됨
      */
-    public void updateSessionState(Long contestId, Long sessionId, ContestSwissSession session) {
+    public void updateSessionState(Long contestId, Long sessionId) {
         // sse 초기 상태 구성 및 전송
+        SwissSession session = sessionRepository.findById(sessionId)
+                .orElseThrow(() -> new IllegalArgumentException("해당 ID의 세션을 찾을 수 없습니다: " + sessionId));
         Map<String, Object> sessionState = new LinkedHashMap<>();
         sessionState.put("session_number", session.getSessionNumber());
         sessionState.put("status", session.getStatus().name());
@@ -256,7 +252,7 @@ public class SseService {
     }
 
     // 라운드 추가
-    public void addRound(Long contestId, Long sessionId, ContestSwissRound round) {
+    public void addRound(Long contestId, Long sessionId, SwissRound round) {
         // 라운드 상태 초기화 및 rounds 리스트에 추가 후 전송
         Map<String, Object> roundState = new LinkedHashMap<>();
         roundState.put("round_number", round.getRoundNumber());
@@ -269,7 +265,7 @@ public class SseService {
         List<Map<String, Object>> rounds = (List<Map<String, Object>>) state.get("rounds");
         if (rounds != null)
             rounds.add(roundState);
-        updateSessionState(contestId, sessionId, state);
+        updateSessionState(contestId, sessionId);
     }
 
     // 라운드 상태 변경
@@ -285,11 +281,11 @@ public class SseService {
                 .filter(r -> ((Number) r.get("round_number")).intValue() == roundNumber)
                 .findFirst()
                 .ifPresent(r -> r.put("status", status));
-        updateSessionState(contestId, sessionId, state);
+        updateSessionState(contestId, sessionId);
     }
 
     // 매치 추가
-    public void addMatch(Long contestId, Long sessionId, int roundNumber, ContestSwissMatch match) {
+    public void addMatch(Long contestId, Long sessionId, int roundNumber, SwissMatch match) {
         Map<String, Object> MatchInfo = new LinkedHashMap<>();
         MatchInfo.put("match_id", match.getId());
         MatchInfo.put("user1_id", match.getUser1().getId());
@@ -313,7 +309,7 @@ public class SseService {
                     if (matches != null)
                         matches.add(MatchInfo);
                 });
-        updateSessionState(contestId, sessionId, state);
+        updateSessionState(contestId, sessionId);
     }
 
     // 매치 결과 업데이트
@@ -343,7 +339,7 @@ public class SseService {
                                 m.put("result", result);
                             });
                 });
-        updateSessionState(contestId, sessionId, state);
+        updateSessionState(contestId, sessionId);
     }
 
     // 세션 status 변경
@@ -352,7 +348,7 @@ public class SseService {
         if (state == null)
             return;
         state.put("status", status);
-        updateSessionState(contestId, sessionId, state);
+        updateSessionState(contestId, sessionId);
     }
 
     @SuppressWarnings("unchecked")
@@ -366,7 +362,7 @@ public class SseService {
     public SseEmitter subscribeSession(Long contestId, int sessionNumber,
             HttpServletResponse response) {
 
-        ContestSwissSession session = sessionRepository
+        SwissSession session = sessionRepository
                 .findTopByContestIdAndSessionNumberOrderByIdDesc(contestId, sessionNumber)
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.NOT_FOUND,
@@ -394,7 +390,7 @@ public class SseService {
                 SseEmitter emitter = new SseEmitter(0L);
                 try {
                     try {
-                        ContestSwissSession latestSession = sessionRepository
+                        SwissSession latestSession = sessionRepository
                                 .findTopByContestIdAndSessionNumberOrderByIdDesc(contestId, sessionNumber)
                                 .orElseThrow(() -> new ResponseStatusException(
                                         HttpStatus.NOT_FOUND,
@@ -405,9 +401,9 @@ public class SseService {
                         response_.put("status", latestSession.getStatus().name());
                         response_.put("total_rounds", latestSession.getTotalRounds());
                         // participants 추가
-                        List<CodeBattleParticipant> participants = participantRepository.findAllByContestId(contestId);
+                        List<ContestParticipant> participants = participantRepository.findAllByContestId(contestId);
                         response_.put("participants", commonService.getNicknameTagMap(
-                                participants.stream().map(CodeBattleParticipant::getUser).map(u -> u.getId())
+                                participants.stream().map(ContestParticipant::getUser).map(u -> u.getId())
                                         .toList()));
                         response_.put("rounds", latestSession.getCurrentRound());
                         emitter.send(SseEmitter.event().name("init").data(response_));

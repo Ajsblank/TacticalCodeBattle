@@ -14,7 +14,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import com.asap.server.dto.record.Standing;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import io.jsonwebtoken.lang.Collections;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,31 +25,28 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Service
 @RequiredArgsConstructor
 public class LeagueService {
-    private final CodeBattleParticipantRepository participantRepository;
-    private final CodeBattleMatchRepository matchRepository;
+    private final ContestParticipantRepository participantRepository;
+    private final FullLeagueMatchRepository matchRepository;
     private final ObjectMapper objectMapper;
     private final StringRedisTemplate redisTemplate;
-    private final ContestSwissRoundRepository swissRoundRepository;
-    private final ContestSwissMatchRepository swissMatchRepository;
-    private final CodeBattleSubmissionRepository submissionRepository;
+    private final SwissRoundRepository swissRoundRepository;
+    private final SwissMatchRepository swissMatchRepository;
+    private final ContestSubmissionRepository submissionRepository;
     private final SseService sseService;
     private static final String CODE_BATTLE_SWISS_LEAGUE_QUEUE_KEY = "code_battle_swiss_league_queue";
-    private final String swissRound = "swiss:round:";
-    private final String totalKey = ":total";
-    private final String doneKey = ":done";
-    private final String matchKey = ":matchIds";
     private final usersRepository usersRepository;
     private final MatchQueueStatusService queueMatchStatusService;
+    private final SwissSessionRepository swissSessionRepository;
 
     @Transactional
-    public List<CodeBattleMatch> createFullLeagueMatches(CodeBattleContest contest) { // 풀리그 시작 함수
+    public List<FullLeagueMatch> createFullLeagueMatches(CodeBattleContest contest) { // 풀리그 시작 함수
         Long contestId = contest.getId();
         // 2. Participant 기준으로 제출 코드 1인 1개 조회
-        List<CodeBattleSubmission> submissions = participantRepository
+        List<ContestSubmission> submissions = participantRepository
                 .findByContestIdAndSubmissionIsNotNull(contestId)
                 .stream()
-                .map(CodeBattleParticipant::getSubmission)
-                .collect(Collectors.toList());
+                .map(ContestParticipant::getSubmission)
+                .toList();
         if (submissions.size() < 2) {
             log.info("[풀리그] 풀리그 대회 ID {} 제출 코드 부족으로 매칭을 생성하지 못했습니다.", contestId);
             throw new IllegalStateException("대회 ID " + contestId + " 는 제출 코드가 부족합니다.");
@@ -60,45 +56,22 @@ public class LeagueService {
         log.info("[풀리그] 풀리그 대회 ID: {}, {}개의 제출 코드로 매칭 리스트를 생성합니다.", contestId, submissions.size());
 
         // 3. 풀리그 매칭 (i < j 로 중복 방지)
-        List<CodeBattleMatch> matches = new ArrayList<>();
+        List<FullLeagueMatch> matches = new ArrayList<>();
         for (int i = 0; i < submissions.size(); i++) {
             for (int j = i + 1; j < submissions.size(); j++) {
-                CodeBattleSubmission s1 = submissions.get(i);
-                CodeBattleSubmission s2 = submissions.get(j);
-                matches.add(CodeBattleMatch.builder()
+                ContestSubmission s1 = submissions.get(i);
+                ContestSubmission s2 = submissions.get(j);
+                matches.add(FullLeagueMatch.builder()
                         .contest(contest)
                         .user1(s1.getUser())
                         .user2(s2.getUser())
                         .user1Submission(s1)
                         .user2Submission(s2)
-                        .result(ResultType.PENDING)
                         .build());
             }
         }
 
         return matchRepository.saveAll(matches);
-    }
-
-    public void enqueueMatchToGradingQueue(EnqueueMatchRequest request) throws Exception {
-
-        // JSON 구성
-        ObjectNode rootNode = objectMapper.createObjectNode();
-        rootNode.put("matchId", request.matchId());
-        rootNode.put("timeLimitSec", request.timeLimitSec());
-        rootNode.put("memoryLimitMb", request.memoryLimitMB());
-        ObjectNode codesNode = rootNode.putObject("codes");
-        codesNode.put("judge", request.judgeCode());
-        codesNode.put("player1", request.user1Code());
-        codesNode.put("player2", request.user2Code());
-        ObjectNode languagesNode = rootNode.putObject("languages");
-        languagesNode.put("judge", request.judgeLanguage().name().toLowerCase());
-        languagesNode.put("player1", request.user1Language().name().toLowerCase());
-        languagesNode.put("player2", request.user2Language().name().toLowerCase());
-
-        String payload = objectMapper.writeValueAsString(rootNode);
-        Long queueSize = redisTemplate.opsForList().leftPush(request.queueKey(), payload);
-
-        log.info("[{}] 큐 적재 완료. matchId={}, queueSize={}", request.competitionType(), request.matchId(), queueSize);
     }
 
     public List<Standing> configStandings(List<? extends MatchResult> matches) {
@@ -122,13 +95,13 @@ public class LeagueService {
             opponentsMap.computeIfAbsent(user1Id, k -> new ArrayList<>()).add(user2Id);
             opponentsMap.computeIfAbsent(user2Id, k -> new ArrayList<>()).add(user1Id);
             // 승/무/패 집계
-            if ("WIN1".equals(m.getResult())) {
+            if ("WIN1".equals(m.getResult().name())) {
                 winsMap.merge(user1Id, 1, Integer::sum);
                 lossesMap.merge(user2Id, 1, Integer::sum);
-            } else if ("WIN2".equals(m.getResult())) {
+            } else if ("WIN2".equals(m.getResult().name())) {
                 winsMap.merge(user2Id, 1, Integer::sum);
                 lossesMap.merge(user1Id, 1, Integer::sum);
-            } else if ("DRAW".equals(m.getResult())) {
+            } else if ("DRAW".equals(m.getResult().name())) {
                 drawsMap.merge(user1Id, 1, Integer::sum);
                 drawsMap.merge(user2Id, 1, Integer::sum);
             }
@@ -143,8 +116,7 @@ public class LeagueService {
             double pointsA = winsMap.getOrDefault(a, 0) * 1.0;
             double pointsB = winsMap.getOrDefault(b, 0) * 1.0;
             // 1순위: points 내림차순
-            int cmp = Double.compare(pointsB, pointsA);
-            return cmp;
+            return Double.compare(pointsB, pointsA);
         });
         int currentRank = 1;
         // 최종 결과 생성
@@ -171,21 +143,18 @@ public class LeagueService {
     }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW)
-    public void proceedSwissRound(ContestSwissRound round) {
-        if (round.getStatus() == ContestStatus.ENDED) {
-            log.info("[스위스리그] roundId={} 이미 종료된 라운드이므로 진행을 스킵합니다.", round.getId());
-            return;
-        } else if (round.getStatus() == ContestStatus.RUNNING || round.getStatus() == ContestStatus.CANCELED) {
-            // 매치 초기화 후 새로 진행
-            log.info("[스위스리그] roundId={} 중단된 라운드이므로 진행을 스킵합니다.", round.getId());
-            return;
+    public void proceedSwissRound(SwissRound round) {
+        if (round.getStatus() == ContestStatus.RUNNING || round.getStatus() == ContestStatus.CANCELED) {
+            log.info("[스위스리그] roundId={} 중단된 라운드이므로 해당 라운드 초기화 후 새로 진행합니다.", round.getId());
         } else if (round.getStatus() == ContestStatus.PLANNED) {
             log.info("[스위스리그] roundId={} 라운드 진행 시작", round.getId());
         } else {
-            log.warn("[스위스리그] roundId={} 비정상 상태({})로 인해 진행을 스킵합니다.", round.getId(), round.getStatus());
-            return;
+            log.warn("[스위스리그] roundId={} 비정상 상태({})로 인해 진행을 종료합니다.", round.getId(), round.getStatus());
+            throw new IllegalStateException("스위스리그 라운드 진행 불가 상태: " + round.getStatus());
         }
-        ContestSwissSession session = round.getSession();
+        SwissSession session = round.getSession();
+        session.setCurrentRound(round.getRoundNumber());
+        swissSessionRepository.save(session);
         List<SwissParticipantsSnapshot> snapshots = session.getParticipantsSnapshot();
         java.util.Collections.shuffle(snapshots);
         snapshots.sort(Comparator.comparingDouble(
@@ -212,51 +181,50 @@ public class LeagueService {
         Map<Long, SubmissionContents> codeMap = submissionRepository.findContentsByIds(submissionIds)
                 .stream()
                 .collect(Collectors.toMap(
-                        CodeBattleSubmissionRepository.SubmissionContent::getSubmissionId,
+                        ContestSubmissionRepository.SubmissionContent::getSubmissionId,
                         submission -> new SubmissionContents(submission.getLanguage(), submission.getCode())
                 ));
         List<EnqueueMatchRequest> enqueueRequests = new ArrayList<>();
         for (int j = 0; j < matchesPerRound * 2; j += 2) {
-            ContestSwissMatch match = ContestSwissMatch.builder()
+            SwissMatch match = SwissMatch.builder()
                     .round(round)
                     .user1(userMap.get(snapshots.get(j).userId()))
                     .user2(userMap.get(snapshots.get(j + 1).userId()))
                     .result(ResultType.PENDING)
                     .build();
-            ContestSwissMatch savedMatch = swissMatchRepository.save(match);
+            SwissMatch savedMatch = swissMatchRepository.save(match);
             sseService.addMatch(conestId, session.getId(), round.getRoundNumber(), match);
 
             EnqueueMatchRequest request = EnqueueMatchRequest.builder()
                     .matchId(savedMatch.getId())
                     .timeLimitSec(contest.getTimeLimitSec())
                     .memoryLimitMB(contest.getMemoryLimitMB())
-                    .judgeCode(contest.getJudgeCode())
-                    .judgeLanguage(contest.getJudgeLanguage())
-                    .user1Language(codeMap.get(snapshots.get(j).submissionId()).language())
-                    .user2Language(codeMap.get(snapshots.get(j + 1).submissionId()).language())
-                    .user1Code(codeMap.get(snapshots.get(j).submissionId()).code())
-                    .user2Code(codeMap.get(snapshots.get(j + 1).submissionId()).code())
-                    .competitionType("스위스리그")
-                    .queueKey(CODE_BATTLE_SWISS_LEAGUE_QUEUE_KEY)
+                    .codes(new EnqueueMatchRequest.Codes(
+                            contest.getJudgeCode(),
+                            codeMap.get(snapshots.get(j).submissionId()).code(),
+                            codeMap.get(snapshots.get(j + 1).submissionId()).code()
+                    ))
+                    .languages(new EnqueueMatchRequest.Languages(
+                            contest.getJudgeLanguage(),
+                            codeMap.get(snapshots.get(j).submissionId()).language(),
+                            codeMap.get(snapshots.get(j + 1).submissionId()).language()
+                    ))
                     .build();
             enqueueRequests.add(request);
         }
         // 홀수 부전승 처리
         if (snapshots.size() % 2 == 1) {
             SwissParticipantsSnapshot bye = snapshots.getLast();
-
-            ContestSwissMatch byeMatch = ContestSwissMatch.builder()
+            SwissMatch byeMatch = SwissMatch.builder()
                     .round(round)
                     .user1(userMap.get(bye.userId()))
                     .user2(null)
                     .result(ResultType.BYE)
-                    .winner(userMap.get(bye.userId()))
                     .build();
             swissMatchRepository.save(byeMatch);
 
             sseService.addMatch(conestId, session.getId(), round.getRoundNumber(), byeMatch);
             log.info("[스위스리그] roundId={} userId={} 부전승 처리", round.getId(), bye.userId());
-            matchesPerRound++;
         }
         // 큐 적재
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -279,8 +247,9 @@ public class LeagueService {
                                 })
                                 .toArray(String[]::new)
                 );
-                queueMatchStatusService.markSwissQueued(round.getId());
-                log.info("[스위스리그] roundId={} {}라운드 매치 {}개 생성 완료", round.getId(), round.getRoundNumber(), enqueueRequests.size());
+                queueMatchStatusService.markSwissMatchQueued(round.getId());
+                log.info("[스위스리그] roundId={} {}라운드 매치 {}개 전송 완료(부전승 {}개).", round.getId(), round.getRoundNumber(),
+                        enqueueRequests.size(), (snapshots.size() % 2 == 1));
             }
         });
     }

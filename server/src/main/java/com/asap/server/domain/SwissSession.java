@@ -24,11 +24,11 @@ import lombok.Setter;
 
 // ContestSwissSession.java
 @Entity
-@Table(name = "contest_swiss_session")
+@Table(name = "swiss_session")
 @Getter
 @Setter
 @NoArgsConstructor
-public class ContestSwissSession {
+public class SwissSession {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -36,10 +36,8 @@ public class ContestSwissSession {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "contest_id")
     private CodeBattleContest contest;
-    // 새로 생성
     @Column(name = "scheduled_at", nullable = false)
     private LocalDateTime scheduledAt;
-    // 새로 생성
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, name = "status", columnDefinition = "status")
@@ -51,10 +49,9 @@ public class ContestSwissSession {
     @Column(name = "total_rounds")
     private Integer totalRounds;
     @Column(name = "current_round")
-    private Integer currentRound;
+    private Integer currentRound = 0;
     @Column(name = "finished_at")
     private LocalDateTime finishedAt;
-    // 새로 생성
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(name = "swiss_participants_snapshot", columnDefinition = "json")
     private List<SwissParticipantsSnapshot> participantsSnapshot;

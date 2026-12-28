@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.clearInvocations;
-import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -33,7 +32,7 @@ import com.asap.server.dto.request.SignupRequest;
 import com.asap.server.dto.request.WithdrawRequest;
 import com.asap.server.dto.response.LoginResponse;
 import com.asap.server.repository.CodeBattleContestRepository;
-import com.asap.server.repository.CodeBattleParticipantRepository;
+import com.asap.server.repository.ContestParticipantRepository;
 import com.asap.server.repository.ContestReviewerRepository;
 import com.asap.server.repository.usersRepository;
 
@@ -47,7 +46,7 @@ class AuthServiceTest {
     @Mock private TokenService tokenService;
     @Mock private MailService mailService;
     @Mock private ProfileService profileService;
-    @Mock private CodeBattleParticipantRepository participantRepository;
+    @Mock private ContestParticipantRepository participantRepository;
     @Mock private ContestReviewerRepository contestReviewerRepository;
     @Mock private CodeBattleContestRepository contestRepository;
 

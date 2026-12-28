@@ -31,20 +31,20 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.asap.server.domain.CodeBattleContest;
-import com.asap.server.domain.CodeBattleExampleAI;
-import com.asap.server.domain.CodeBattleParticipant;
-import com.asap.server.domain.CodeBattleMatch;
-import com.asap.server.domain.CodeBattleSubmission;
+import com.asap.server.domain.ContestExampleAi;
+import com.asap.server.domain.ContestParticipant;
+import com.asap.server.domain.CodeMatch;
+import com.asap.server.domain.ContestSubmission;
 import com.asap.server.domain.Users;
 import com.asap.server.dto.request.CodeSubmitRequest;
 import com.asap.server.dto.response.CodeSubmitResponse;
 import com.asap.server.global.type.ContestStatus;
 import com.asap.server.global.type.CodeLanguage;
 import com.asap.server.repository.CodeBattleContestRepository;
-import com.asap.server.repository.CodeBattleExampleAIRepository;
-import com.asap.server.repository.CodeBattleMatchRepository;
-import com.asap.server.repository.CodeBattleParticipantRepository;
-import com.asap.server.repository.CodeBattleSubmissionRepository;
+import com.asap.server.repository.ContestExampleAIRepository;
+import com.asap.server.repository.ContestMatchRepository;
+import com.asap.server.repository.ContestParticipantRepository;
+import com.asap.server.repository.ContestSubmissionRepository;
 import com.asap.server.repository.usersRepository;
 import com.asap.server.service.CodeService;
 import com.asap.server.service.MatchQueueStatusService;
@@ -63,15 +63,15 @@ class CodeControllerTest {
     @Mock
     private usersRepository userRepository;
     @Mock
-    private CodeBattleExampleAIRepository exampleAIRepository;
+    private ContestExampleAIRepository exampleAIRepository;
     @Mock
-    private CodeBattleMatchRepository matchRepository;
+    private ContestMatchRepository matchRepository;
     @Mock
     private CodeBattleContestRepository contestRepository;
     @Mock
-    private CodeBattleSubmissionRepository submissionRepository;
+    private ContestSubmissionRepository submissionRepository;
     @Mock
-    private CodeBattleParticipantRepository participantRepository;
+    private ContestParticipantRepository participantRepository;
     @Mock
     private MatchQueueStatusService matchQueueStatusService;
     @InjectMocks
@@ -101,7 +101,7 @@ class CodeControllerTest {
     @Test
     @DisplayName("코드 제출 성공 - 생성된 AI 매치를 제출에 연결")
     void submitBattle_success() {
-        CodeBattleExampleAI ai = new CodeBattleExampleAI(testContest, 1L, "AI description", "int main(){return 1;}", CodeLanguage.CPP);
+        ContestExampleAi ai = new ContestExampleAi(testContest, 1L, "AI description", "int main(){return 1;}", CodeLanguage.CPP);
         Users aiUser = Users.builder().id(1L).email("ai@system.com").password("").build();
 
         when(contestRepository.findById(1L)).thenReturn(Optional.of(testContest));
@@ -110,14 +110,14 @@ class CodeControllerTest {
         when(userRepository.getReferenceById(1L)).thenReturn(aiUser);
         when(participantRepository.findByUserIdAndContestId(anyLong(), any()))
                 .thenReturn(Optional.of(
-                        new CodeBattleParticipant(testUser, testContest, 0, null)));
-        when(submissionRepository.save(any(CodeBattleSubmission.class))).thenAnswer(invocation -> {
-            CodeBattleSubmission saved = invocation.getArgument(0);
+                        new ContestParticipant(testUser, testContest, 0, null)));
+        when(submissionRepository.save(any(ContestSubmission.class))).thenAnswer(invocation -> {
+            ContestSubmission saved = invocation.getArgument(0);
             ReflectionTestUtils.setField(saved, "id", 42L);
             return saved;
         });
-        CodeBattleMatch[] savedMatch = new CodeBattleMatch[1];
-        when(matchRepository.save(any(CodeBattleMatch.class))).thenAnswer(invocation -> {
+        CodeMatch[] savedMatch = new CodeMatch[1];
+        when(matchRepository.save(any(CodeMatch.class))).thenAnswer(invocation -> {
             savedMatch[0] = invocation.getArgument(0);
             ReflectionTestUtils.setField(savedMatch[0], "id", 100L);
             return savedMatch[0];
@@ -137,8 +137,8 @@ class CodeControllerTest {
         assertThat(response.isSuccess()).isTrue();
         assertThat(response.getSubmissionId()).isEqualTo(42L);
         assertThat(response.getMessage()).contains("코드 배틀 제출 완료");
-        ArgumentCaptor<CodeBattleSubmission> submission = ArgumentCaptor.forClass(CodeBattleSubmission.class);
-        ArgumentCaptor<CodeBattleMatch> match = ArgumentCaptor.forClass(CodeBattleMatch.class);
+        ArgumentCaptor<ContestSubmission> submission = ArgumentCaptor.forClass(ContestSubmission.class);
+        ArgumentCaptor<CodeMatch> match = ArgumentCaptor.forClass(CodeMatch.class);
         verify(submissionRepository).save(submission.capture());
         verify(matchRepository).save(match.capture());
         assertThat(match.getValue().getUser1Submission()).isSameAs(submission.getValue());
@@ -149,18 +149,18 @@ class CodeControllerTest {
 
     @Test
     void submitBattle_skipsRedisForMatchWhoseStatusUpdateFails() {
-        CodeBattleExampleAI ai1 = new CodeBattleExampleAI(testContest, 1L, "AI 1", "code", CodeLanguage.CPP);
-        CodeBattleExampleAI ai2 = new CodeBattleExampleAI(testContest, 2L, "AI 2", "code", CodeLanguage.CPP);
+        ContestExampleAi ai1 = new ContestExampleAi(testContest, 1L, "AI 1", "code", CodeLanguage.CPP);
+        ContestExampleAi ai2 = new ContestExampleAi(testContest, 2L, "AI 2", "code", CodeLanguage.CPP);
         Users aiUser = Users.builder().id(1L).email("ai@system.com").password("").build();
         when(contestRepository.findById(1L)).thenReturn(Optional.of(testContest));
         when(userRepository.findById(2L)).thenReturn(Optional.of(testUser));
         when(userRepository.getReferenceById(1L)).thenReturn(aiUser);
         when(exampleAIRepository.findByContestIdOrderByExampleOrderAsc(any())).thenReturn(List.of(ai1, ai2));
         when(participantRepository.findByUserIdAndContestId(anyLong(), any()))
-                .thenReturn(Optional.of(new CodeBattleParticipant(testUser, testContest, 0, null)));
+                .thenReturn(Optional.of(new ContestParticipant(testUser, testContest, 0, null)));
         AtomicLong matchId = new AtomicLong(100L);
-        when(matchRepository.save(any(CodeBattleMatch.class))).thenAnswer(invocation -> {
-            CodeBattleMatch match = invocation.getArgument(0);
+        when(matchRepository.save(any(CodeMatch.class))).thenAnswer(invocation -> {
+            CodeMatch match = invocation.getArgument(0);
             ReflectionTestUtils.setField(match, "id", matchId.getAndIncrement());
             return match;
         });
@@ -228,7 +228,7 @@ class CodeControllerTest {
         when(userRepository.findById(2L)).thenReturn(Optional.of(testUser));
         when(participantRepository.findByUserIdAndContestId(anyLong(), any()))
                 .thenReturn(Optional.of(
-                        new CodeBattleParticipant(testUser, testContest, 0, null)));
+                        new ContestParticipant(testUser, testContest, 0, null)));
         when(exampleAIRepository.findByContestIdOrderByExampleOrderAsc(any())).thenReturn(List.of());
 
         CodeSubmitRequest request = buildSubmitRequest(1L, CodeLanguage.CPP, "int main(){return 0;}");
